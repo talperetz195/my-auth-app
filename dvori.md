@@ -1,2 +1,2 @@
 # Dvori Rosenzweig 
-# my part in the priject: programergit
+# my part in the priject: programer
