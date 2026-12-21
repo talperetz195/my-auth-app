@@ -1,4 +1,5 @@
 import os
+import re
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -38,6 +39,11 @@ class UserCredentials(BaseModel):
 def register(credentials: UserCredentials):
     email = credentials.email
     password = credentials.password
+    # תקינות מייל וסיסמה
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(status_code=400, detail="כתובת אימייל לא תקינה")
+    if len(password) < 6:
+        raise HTTPException(status_code=400, detail="הסיסמה צריכה להכיל לפחות 6 תווים")
 
     # בדיקה אם המשתמש כבר קיים
     existing = supabase.table("users").select("id").eq("email", email).execute()
