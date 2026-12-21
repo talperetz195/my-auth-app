@@ -67,6 +67,12 @@ def register(credentials: UserCredentials):
 def login(credentials: UserCredentials):
     email = credentials.email
     password = credentials.password
+    
+    # תקינות מייל וסיסמה
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(status_code=400, detail="כתובת אימייל לא תקינה")
+    if len(password) < 6:
+        raise HTTPException(status_code=400, detail="הסיסמה צריכה להכיל לפחות 6 תווים")
 
     # חיפוש המשתמש בבסיס הנתונים
     result = supabase.table("users").select("*").eq("email", email).execute()
