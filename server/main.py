@@ -91,8 +91,11 @@ def login(credentials: UserCredentials):
     if not password_matches:
         raise HTTPException(status_code=401, detail="מייל או סיסמה שגויים")
 
-    return {"message": f"ברוך הבא, {email}!", "user_id": user["id"]}
-
+    return {
+        "message": f"ברוך הבא, {email}!",
+        "user_id": user["id"],
+        "role": user.get("role", "couple")
+    }
 
 # נקודת קצה לבדיקה שהשרת עובד
 @app.get("/api/health")

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 function AuthPage({ serverUrl, onLoginSuccess, styles }) {
+  const navigate = useNavigate();
   const [mode, setMode] = useState('login'); // 'login' או 'register'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -124,8 +126,6 @@ function AuthPage({ serverUrl, onLoginSuccess, styles }) {
           </div>
         )}
 
-        <div style={styles.divider} />
-
         <p style={styles.switchText}>
           {mode === 'login' ? 'עדיין אין לכם חשבון? ' : 'כבר רשומים למערכת? '}
           <span
@@ -140,9 +140,70 @@ function AuthPage({ serverUrl, onLoginSuccess, styles }) {
             {mode === 'login' ? 'הירשמו כאן' : 'התחברו כאן'}
           </span>
         </p>
+
+        {/* אזור הגשת בקשת הצטרפות כספק */}
+        <div style={supplierStyles.section}>
+          <p style={supplierStyles.question}>
+            אתם אנשי מקצוע לחתונה (צלמים, דיג׳יי, עיצוב)?
+          </p>
+
+          <button
+            type="button"
+            style={supplierStyles.button}
+            onClick={() => navigate('/supplier-apply')}
+          >
+            <span>✨</span>
+            <span>הגשת בקשה להצטרפות כספק חדש ל-WeddHub</span>
+          </button>
+
+          <p style={supplierStyles.footnote}>
+            * כניסת ספק פעילה מתאפשרת לאחר אישור מנהל המערכת
+          </p>
+        </div>
       </form>
     </div>
   );
 }
+
+const supplierStyles = {
+  section: {
+    marginTop: '8px',
+    paddingTop: '18px',
+    borderTop: '1px solid #eae4f7',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: '10px'
+  },
+  question: {
+    margin: 0,
+    fontSize: '13.5px',
+    color: '#5f5773',
+    fontWeight: '500',
+    textAlign: 'center'
+  },
+  button: {
+    width: '100%',
+    padding: '12px 16px',
+    backgroundColor: '#f6f3fc',
+    color: '#4c3882',
+    border: '1.5px solid #cbbce8',
+    borderRadius: '12px',
+    fontSize: '14px',
+    fontWeight: '700',
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '8px',
+    boxShadow: '0 2px 8px rgba(119, 91, 190, 0.08)'
+  },
+  footnote: {
+    margin: 0,
+    fontSize: '12px',
+    color: '#88809c',
+    textAlign: 'center'
+  }
+};
 
 export default AuthPage;
