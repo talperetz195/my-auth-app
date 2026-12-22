@@ -61,6 +61,19 @@ function App() {
         path="/hello"
         element={<Hello user={loggedInUser} serverUrl={SERVER_URL} styles={styles} />}
       />
+      <Route
+        path="/supplier-apply"
+        element={
+          <div style={styles.container}>
+            <div style={styles.card}>
+              <div style={styles.brandBadge}>💍 WeddHub</div>
+              <h1 style={styles.title}>הגשת בקשת ספק</h1>
+              <p style={styles.subtitle}>טופס הצטרפות ספקים יעלה לכאן בקרוב (משימה 3.1)</p>
+              <Link to="/" style={styles.secondaryLink}>חזרה למסך הכניסה ←</Link>
+            </div>
+          </div>
+        }
+      />
     </Routes>
   );
 }
