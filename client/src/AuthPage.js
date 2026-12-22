@@ -6,6 +6,7 @@ function AuthPage({ serverUrl, onLoginSuccess, styles }) {
   const [mode, setMode] = useState('login'); // 'login' או 'register'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -32,6 +33,20 @@ function AuthPage({ serverUrl, onLoginSuccess, styles }) {
       return;
     }
 
+    // בדיקת אימות סיסמה — רק במצב הרשמה!
+    if (mode === 'register') {
+      if (!confirmPassword) {
+        setMessage('נא לאמת את הסיסמה');
+        setIsError(true);
+        return;
+      }
+      if (password !== confirmPassword) {
+        setMessage('הסיסמאות אינן תואמות');
+        setIsError(true);
+        return;
+      }
+    }
+
     setIsLoading(true);
     setMessage('');
 
@@ -49,7 +64,7 @@ function AuthPage({ serverUrl, onLoginSuccess, styles }) {
       if (response.ok) {
         setMessage(data.message);
         setIsError(false);
-        onLoginSuccess(email);
+        onLoginSuccess(email, data.role || 'couple');
       } else {
         setMessage(data.detail || 'אירעה שגיאה');
         setIsError(true);
@@ -62,10 +77,18 @@ function AuthPage({ serverUrl, onLoginSuccess, styles }) {
     }
   };
 
+  const toggleMode = () => {
+    if (!isLoading) {
+      setMode(mode === 'login' ? 'register' : 'login');
+      setMessage('');
+      setConfirmPassword('');
+    }
+  };
+
   return (
     <div style={styles.container}>
       <form style={styles.card} onSubmit={handleSubmit} noValidate>
-        <div style={styles.brandBadge}>💍 WeddHub</div>
+        <div style={styles.brandBadge} translate="no">💍 WeddHub</div>
         <h1 style={styles.title}>
           {mode === 'login' ? 'התחברות למערכת' : 'יצירת חשבון חדש'}
         </h1>
@@ -99,6 +122,21 @@ function AuthPage({ serverUrl, onLoginSuccess, styles }) {
           />
         </div>
 
+        {/* שדה אימות סיסמה — מופיע רק במצב הרשמה */}
+        {mode === 'register' && (
+          <div style={styles.fieldGroup}>
+            <label style={styles.label}>אימות סיסמה</label>
+            <input
+              style={styles.input}
+              type="password"
+              placeholder="הזינו שוב את הסיסמה"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              disabled={isLoading}
+            />
+          </div>
+        )}
+
         <button
           type="submit"
           style={{
@@ -128,15 +166,7 @@ function AuthPage({ serverUrl, onLoginSuccess, styles }) {
 
         <p style={styles.switchText}>
           {mode === 'login' ? 'עדיין אין לכם חשבון? ' : 'כבר רשומים למערכת? '}
-          <span
-            style={styles.switchLink}
-            onClick={() => {
-              if (!isLoading) {
-                setMode(mode === 'login' ? 'register' : 'login');
-                setMessage('');
-              }
-            }}
-          >
+          <span style={styles.switchLink} onClick={toggleMode}>
             {mode === 'login' ? 'הירשמו כאן' : 'התחברו כאן'}
           </span>
         </p>
@@ -153,7 +183,7 @@ function AuthPage({ serverUrl, onLoginSuccess, styles }) {
             onClick={() => navigate('/supplier-apply')}
           >
             <span>✨</span>
-            <span>הגשת בקשה להצטרפות כספק חדש ל-WeddHub</span>
+            <span translate="no">הגשת בקשה להצטרפות כספק חדש ל-WeddHub</span>
           </button>
 
           <p style={supplierStyles.footnote}>
