@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Routes, Route, Link } from 'react-router-dom';
-import Hello from './Hello';
 import AuthPage from './AuthPage';
+import CoupleProfile from './CoupleProfile';
 
 const SERVER_URL = 'http://localhost:8000';
 
@@ -10,36 +10,72 @@ function App() {
     return localStorage.getItem('weddhub_user') || null;
   });
 
-  const handleLoginSuccess = (email) => {
+  const [userRole, setUserRole] = useState(() => {
+    return localStorage.getItem('weddhub_role') || 'couple';
+  });
+
+  const handleLoginSuccess = (email, role = 'couple') => {
     localStorage.setItem('weddhub_user', email);
+    localStorage.setItem('weddhub_role', role);
     setLoggedInUser(email);
+    setUserRole(role);
   };
 
   const handleLogout = () => {
     localStorage.removeItem('weddhub_user');
+    localStorage.removeItem('weddhub_role');
     setLoggedInUser(null);
+    setUserRole('couple');
   };
 
-  const welcomePage = (
-    <div style={styles.container}>
-      <div style={styles.card}>
-        <div style={styles.brandBadge}>💍 WeddHub</div>
-        <h1 style={styles.title}>ברוכים הבאים!</h1>
-        <p style={styles.subtitle}>
-          מחוברים כעת עם החשבון:<br />
-          <strong style={{ color: '#3b2d63' }}>{loggedInUser}</strong>
-        </p>
+  // מסך הבית מותאם לפי תפקיד (role)
+  const renderHomeByRole = () => {
+    if (userRole === 'admin') {
+      return (
+        <div style={styles.container}>
+          <div style={styles.card}>
+            <div style={styles.brandBadge} translate="no">👑 WeddHub Admin</div>
+            <h1 style={styles.title}>לוח ניהול מערכת</h1>
+            <p style={styles.subtitle}>
+              מחובר כמנהל: <strong>{loggedInUser}</strong>
+            </p>
+            <div style={adminBoxStyle}>
+              כאן יופיע מסך אישור ודחיית בקשות ספקים חדשים (באחריות חברת צוות ג׳).
+            </div>
+            <button style={styles.logoutButton} onClick={handleLogout}>
+              התנתקות מהמערכת
+            </button>
+          </div>
+        </div>
+      );
+    }
 
-        <Link to="/hello" style={styles.secondaryLink}>
-          מעבר לאזור האישי ←
-        </Link>
+    if (userRole === 'supplier') {
+      return (
+        <div style={styles.container}>
+          <div style={styles.card}>
+            <div style={styles.brandBadge} translate="no">✨ WeddHub Suppliers</div>
+            <h1 style={styles.title}>אזור אישי לספקים</h1>
+            <p style={styles.subtitle}>
+              מחובר כספק: <strong>{loggedInUser}</strong>
+            </p>
+            <button style={styles.logoutButton} onClick={handleLogout}>
+              התנתקות מהמערכת
+            </button>
+          </div>
+        </div>
+      );
+    }
 
-        <button style={styles.logoutButton} onClick={handleLogout}>
-          התנתקות מהמערכת
-        </button>
-      </div>
-    </div>
-  );
+    // ברירת מחדל: זוג מתחתן (couple) -> מציג את טופס פרופיל הזוג (משימה 2.1)
+    return (
+      <CoupleProfile
+        userEmail={loggedInUser}
+        styles={styles}
+        onLogout={handleLogout}
+      />
+    );
+  };
 
   return (
     <Routes>
@@ -47,7 +83,7 @@ function App() {
         path="/"
         element={
           loggedInUser ? (
-            welcomePage
+            renderHomeByRole()
           ) : (
             <AuthPage
               serverUrl={SERVER_URL}
@@ -58,18 +94,18 @@ function App() {
         }
       />
       <Route
-        path="/hello"
-        element={<Hello user={loggedInUser} serverUrl={SERVER_URL} styles={styles} />}
-      />
-      <Route
         path="/supplier-apply"
         element={
           <div style={styles.container}>
             <div style={styles.card}>
-              <div style={styles.brandBadge}>💍 WeddHub</div>
+              <div style={styles.brandBadge} translate="no">💍 WeddHub</div>
               <h1 style={styles.title}>הגשת בקשת ספק</h1>
-              <p style={styles.subtitle}>טופס הצטרפות ספקים יעלה לכאן בקרוב (משימה 3.1)</p>
-              <Link to="/" style={styles.secondaryLink}>חזרה למסך הכניסה ←</Link>
+              <p style={styles.subtitle}>
+                טופס הצטרפות ספקים יחובר לכאן על ידי חברת צוות ב׳ (משימה 3.1)
+              </p>
+              <Link to="/" style={styles.secondaryLink}>
+                חזרה למסך הכניסה ←
+              </Link>
             </div>
           </div>
         }
@@ -77,6 +113,17 @@ function App() {
     </Routes>
   );
 }
+
+const adminBoxStyle = {
+  backgroundColor: '#faf8fe',
+  border: '1px solid #e2daf5',
+  borderRadius: '12px',
+  padding: '16px',
+  textAlign: 'center',
+  color: '#4c3882',
+  fontSize: '14px',
+  lineHeight: '1.5'
+};
 
 const styles = {
   container: {
@@ -144,7 +191,9 @@ const styles = {
     fontSize: '15px',
     outline: 'none',
     textAlign: 'right',
-    transition: 'border-color 0.2s'
+    transition: 'border-color 0.2s',
+    width: '100%',
+    boxSizing: 'border-box'
   },
   button: {
     padding: '13px',
@@ -155,7 +204,8 @@ const styles = {
     fontSize: '16px',
     fontWeight: '600',
     marginTop: '6px',
-    boxShadow: '0 4px 12px rgba(119, 91, 190, 0.3)'
+    boxShadow: '0 4px 12px rgba(119, 91, 190, 0.3)',
+    cursor: 'pointer'
   },
   logoutButton: {
     padding: '12px',
