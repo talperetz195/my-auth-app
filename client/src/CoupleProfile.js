@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 function CoupleProfile({ userEmail, styles, onLogout }) {
   const [partner1Name, setPartner1Name] = useState('');
   const [partner2Name, setPartner2Name] = useState('');
+  const [partner2Email, setPartner2Email] = useState('');
   const [weddingDate, setWeddingDate] = useState('');
   const [sector, setSector] = useState('');
   const [city, setCity] = useState('');
@@ -10,16 +11,31 @@ function CoupleProfile({ userEmail, styles, onLogout }) {
 
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
   const [savedProfile, setSavedProfile] = useState(null);
 
   const handleSaveProfile = (e) => {
     e.preventDefault();
 
-    // בדיקת תקינות קלט
     if (!partner1Name.trim() || !partner2Name.trim()) {
       setMessage('נא למלא את שמות שני בני הזוג');
       setIsError(true);
       return;
+    }
+
+    const trimmedPartnerEmail = partner2Email.trim();
+    if (trimmedPartnerEmail) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(trimmedPartnerEmail)) {
+        setMessage('כתובת האימייל של בן/בת הזוג השני אינה תקינה');
+        setIsError(true);
+        return;
+      }
+      if (trimmedPartnerEmail.toLowerCase() === userEmail?.toLowerCase()) {
+        setMessage('לא ניתן להזין את כתובת האימייל שלך כבן/בת זוג שני');
+        setIsError(true);
+        return;
+      }
     }
 
     if (!weddingDate) {
@@ -49,10 +65,10 @@ function CoupleProfile({ userEmail, styles, onLogout }) {
       return;
     }
 
-    // שמירה זמנית בצד הלקוח עד לחיבור ה-API של חברה ב' (משימה 2.2)
     const profileData = {
       partner1Name: partner1Name.trim(),
       partner2Name: partner2Name.trim(),
+      partner2Email: trimmedPartnerEmail || null,
       weddingDate,
       sector,
       city: city.trim() || 'טרם נקבע',
@@ -62,20 +78,56 @@ function CoupleProfile({ userEmail, styles, onLogout }) {
     setSavedProfile(profileData);
     setMessage('פרופיל הזוג נשמר בהצלחה!');
     setIsError(false);
+    setCopiedInvite(false);
+  };
+
+  const handleCopyInvite = () => {
+    navigator.clipboard.writeText(window.location.origin);
+    setCopiedInvite(true);
+    setTimeout(() => setCopiedInvite(false), 3000);
   };
 
   return (
     <div style={styles.container}>
-      <div style={{ ...styles.card, maxWidth: '460px' }}>
+      <div style={{ ...styles.card, maxWidth: '470px' }}>
         <div style={styles.brandBadge} translate="no">💍 WeddHub</div>
 
         {savedProfile ? (
-          // תצוגת סיכום לאחר שמירת הפרופיל
           <div style={profileStyles.summaryWrapper}>
             <h1 style={styles.title}>
               {savedProfile.partner1Name} & {savedProfile.partner2Name}
             </h1>
             <p style={styles.subtitle}>הפרופיל שלכם מוכן! הנה פרטי האירוע:</p>
+
+            <div
+              style={{
+                ...profileStyles.shareBanner,
+                backgroundColor: savedProfile.partner2Email ? '#fefce8' : '#f3effb',
+                borderColor: savedProfile.partner2Email ? '#fde047' : '#d5cbed',
+                color: savedProfile.partner2Email ? '#854d0e' : '#5f469e'
+              }}
+            >
+              {savedProfile.partner2Email ? (
+                <div style={profileStyles.shareContent}>
+                  <span>
+                    ⏳ <strong>ניהול משותף:</strong> ממתין להצטרפות של{' '}
+                    <strong>{savedProfile.partner2Name}</strong> (
+                    <span dir="ltr">{savedProfile.partner2Email}</span>)
+                  </span>
+                  <button
+                    type="button"
+                    style={profileStyles.copyBtn}
+                    onClick={handleCopyInvite}
+                  >
+                    {copiedInvite ? '✅ הקישור הועתק!' : '🔗 העתקת קישור הזמנה'}
+                  </button>
+                </div>
+              ) : (
+                <span>
+                  👤 <strong>מצב שיתוף:</strong> פרופיל אישי (ניתן להוסיף בן/בת זוג בעריכה)
+                </span>
+              )}
+            </div>
 
             <div style={profileStyles.detailsBox}>
               <div style={profileStyles.detailRow}>
@@ -95,7 +147,7 @@ function CoupleProfile({ userEmail, styles, onLogout }) {
                 <span style={profileStyles.detailValue}>{savedProfile.guestsCount}</span>
               </div>
               <div style={{ ...profileStyles.detailRow, borderBottom: 'none', paddingBottom: 0 }}>
-                <span style={profileStyles.detailLabel}>✉️ חשבון מקושר:</span>
+                <span style={profileStyles.detailLabel}>✉️ חשבון ראשי:</span>
                 <span style={profileStyles.detailValue}>{userEmail}</span>
               </div>
             </div>
@@ -108,7 +160,7 @@ function CoupleProfile({ userEmail, styles, onLogout }) {
                 setMessage('');
               }}
             >
-              עריכת פרטי הפרופיל
+              עריכת פרטי הפרופיל והשיתוף
             </button>
 
             <button
@@ -120,7 +172,6 @@ function CoupleProfile({ userEmail, styles, onLogout }) {
             </button>
           </div>
         ) : (
-          // טופס יצירת פרופיל זוג (משימה 2.1)
           <form style={profileStyles.form} onSubmit={handleSaveProfile} noValidate>
             <h1 style={styles.title}>יצירת פרופיל זוג</h1>
             <p style={styles.subtitle}>
@@ -149,6 +200,17 @@ function CoupleProfile({ userEmail, styles, onLogout }) {
                   onChange={(e) => setPartner2Name(e.target.value)}
                 />
               </div>
+            </div>
+
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>אימייל בן/בת זוג 2 (לניהול משותף)</label>
+              <input
+                style={styles.input}
+                type="email"
+                placeholder="partner@example.com (אופציונלי)"
+                value={partner2Email}
+                onChange={(e) => setPartner2Email(e.target.value)}
+              />
             </div>
 
             <div style={profileStyles.rowTwoCols}>
@@ -250,6 +312,29 @@ const profileStyles = {
     flexDirection: 'column',
     gap: '14px'
   },
+  shareBanner: {
+    padding: '12px 14px',
+    borderRadius: '12px',
+    border: '1px solid',
+    fontSize: '13.5px',
+    lineHeight: '1.5'
+  },
+  shareContent: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px',
+    alignItems: 'flex-start'
+  },
+  copyBtn: {
+    padding: '6px 12px',
+    backgroundColor: '#ffffff',
+    color: '#5f469e',
+    border: '1px solid #cbbce8',
+    borderRadius: '8px',
+    fontSize: '12.5px',
+    fontWeight: '700',
+    cursor: 'pointer'
+  },
   detailsBox: {
     backgroundColor: '#faf8fe',
     border: '1px solid #e2daf5',
@@ -258,7 +343,7 @@ const profileStyles = {
     display: 'flex',
     flexDirection: 'column',
     gap: '10px',
-    marginTop: '4px'
+    marginTop: '2px'
   },
   detailRow: {
     display: 'flex',
