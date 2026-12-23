@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Routes, Route, Link } from 'react-router-dom';
+import { Routes, Route, Link, Navigate } from 'react-router-dom';
 import AuthPage from './AuthPage';
 import CoupleProfile from './CoupleProfile';
+import ProtectedRoute from './ProtectedRoute';
 
 const SERVER_URL = 'http://localhost:8000';
 
@@ -28,62 +29,21 @@ function App() {
     setUserRole('couple');
   };
 
-  // מסך הבית מותאם לפי תפקיד (role)
-  const renderHomeByRole = () => {
-    if (userRole === 'admin') {
-      return (
-        <div style={styles.container}>
-          <div style={styles.card}>
-            <div style={styles.brandBadge} translate="no">👑 WeddHub Admin</div>
-            <h1 style={styles.title}>לוח ניהול מערכת</h1>
-            <p style={styles.subtitle}>
-              מחובר כמנהל: <strong>{loggedInUser}</strong>
-            </p>
-            <div style={adminBoxStyle}>
-              כאן יופיע מסך אישור ודחיית בקשות ספקים חדשים (באחריות חברת צוות ג׳).
-            </div>
-            <button style={styles.logoutButton} onClick={handleLogout}>
-              התנתקות מהמערכת
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    if (userRole === 'supplier') {
-      return (
-        <div style={styles.container}>
-          <div style={styles.card}>
-            <div style={styles.brandBadge} translate="no">✨ WeddHub Suppliers</div>
-            <h1 style={styles.title}>אזור אישי לספקים</h1>
-            <p style={styles.subtitle}>
-              מחובר כספק: <strong>{loggedInUser}</strong>
-            </p>
-            <button style={styles.logoutButton} onClick={handleLogout}>
-              התנתקות מהמערכת
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    // ברירת מחדל: זוג מתחתן (couple) -> מציג את טופס פרופיל הזוג (משימה 2.1)
-    return (
-      <CoupleProfile
-        userEmail={loggedInUser}
-        styles={styles}
-        onLogout={handleLogout}
-      />
-    );
+  // הפניה אוטומטית מהעמוד הראשי לפי תפקיד המשתמש
+  const getHomeRedirect = () => {
+    if (userRole === 'admin') return <Navigate to="/admin" replace />;
+    if (userRole === 'supplier') return <Navigate to="/supplier-dashboard" replace />;
+    return <Navigate to="/couple-profile" replace />;
   };
 
   return (
     <Routes>
+      {/* עמוד כניסה או הפניה אוטומטית לאזור המתאים */}
       <Route
         path="/"
         element={
           loggedInUser ? (
-            renderHomeByRole()
+            getHomeRedirect()
           ) : (
             <AuthPage
               serverUrl={SERVER_URL}
@@ -93,6 +53,82 @@ function App() {
           )
         }
       />
+
+      {/* נתיב מוגן לזוגות בלבד */}
+      <Route
+        path="/couple-profile"
+        element={
+          <ProtectedRoute
+            user={loggedInUser}
+            userRole={userRole}
+            allowedRoles={['couple']}
+            styles={styles}
+          >
+            <CoupleProfile
+              userEmail={loggedInUser}
+              styles={styles}
+              onLogout={handleLogout}
+            />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* נתיב מוגן למנהלי מערכת בלבד */}
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute
+            user={loggedInUser}
+            userRole={userRole}
+            allowedRoles={['admin']}
+            styles={styles}
+          >
+            <div style={styles.container}>
+              <div style={styles.card}>
+                <div style={styles.brandBadge} translate="no">👑 WeddHub Admin</div>
+                <h1 style={styles.title}>לוח ניהול מערכת</h1>
+                <p style={styles.subtitle}>
+                  מחובר כמנהל: <strong>{loggedInUser}</strong>
+                </p>
+                <div style={adminBoxStyle}>
+                  כאן יופיע מסך אישור ודחיית בקשות ספקים חדשים (באחריות חגית).
+                </div>
+                <button style={styles.logoutButton} onClick={handleLogout}>
+                  התנתקות מהמערכת
+                </button>
+              </div>
+            </div>
+          </ProtectedRoute>
+        }
+      />
+
+      {/* נתיב מוגן לספקים מאושרים בלבד */}
+      <Route
+        path="/supplier-dashboard"
+        element={
+          <ProtectedRoute
+            user={loggedInUser}
+            userRole={userRole}
+            allowedRoles={['supplier']}
+            styles={styles}
+          >
+            <div style={styles.container}>
+              <div style={styles.card}>
+                <div style={styles.brandBadge} translate="no">✨ WeddHub Suppliers</div>
+                <h1 style={styles.title}>אזור אישי לספקים</h1>
+                <p style={styles.subtitle}>
+                  מחובר כספק: <strong>{loggedInUser}</strong>
+                </p>
+                <button style={styles.logoutButton} onClick={handleLogout}>
+                  התנתקות מהמערכת
+                </button>
+              </div>
+            </div>
+          </ProtectedRoute>
+        }
+      />
+
+      {/* טופס הצטרפות ספק חדש (פתוח לכולם) */}
       <Route
         path="/supplier-apply"
         element={
@@ -101,7 +137,7 @@ function App() {
               <div style={styles.brandBadge} translate="no">💍 WeddHub</div>
               <h1 style={styles.title}>הגשת בקשת ספק</h1>
               <p style={styles.subtitle}>
-                טופס הצטרפות ספקים יחובר לכאן על ידי חברת צוות ב׳ (משימה 3.1)
+                טופס הצטרפות ספקים יחובר לכאן על ידי דבורה לאה (משימה 3.1)
               </p>
               <Link to="/" style={styles.secondaryLink}>
                 חזרה למסך הכניסה ←
