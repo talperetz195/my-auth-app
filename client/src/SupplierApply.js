@@ -223,7 +223,7 @@ function SupplierApply({ serverUrl, styles }) {
 }
 
 const formStyles = {
-  twoCols: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' },
+  twoCols: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' },
   checkboxLabel: { display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', cursor: 'pointer' },
 };
 
