@@ -3,6 +3,7 @@ import { Routes, Route, Link, Navigate } from 'react-router-dom';
 import AuthPage from './AuthPage';
 import CoupleProfile from './CoupleProfile';
 import ProtectedRoute from './ProtectedRoute';
+import AdminSuppliersPage from './AdminSuppliersPage';
 
 const SERVER_URL = 'http://localhost:8000';
 
@@ -29,6 +30,9 @@ function App() {
     setUserRole('couple');
   };
 
+
+
+  
   // הפניה אוטומטית מהעמוד הראשי לפי תפקיד המשתמש
   const getHomeRedirect = () => {
     if (userRole === 'admin') return <Navigate to="/admin" replace />;
@@ -83,25 +87,17 @@ function App() {
             allowedRoles={['admin']}
             styles={styles}
           >
-            <div style={styles.container}>
-              <div style={styles.card}>
-                <div style={styles.brandBadge} translate="no">👑 WeddHub Admin</div>
-                <h1 style={styles.title}>לוח ניהול מערכת</h1>
-                <p style={styles.subtitle}>
-                  מחובר כמנהל: <strong>{loggedInUser}</strong>
-                </p>
-                <div style={adminBoxStyle}>
-                  כאן יופיע מסך אישור ודחיית בקשות ספקים חדשים (באחריות חגית).
-                </div>
-                <button style={styles.logoutButton} onClick={handleLogout}>
-                  התנתקות מהמערכת
-                </button>
-              </div>
-            </div>
+            <AdminSuppliersPage
+              serverUrl={SERVER_URL}
+              adminEmail={loggedInUser}
+              adminUserId={localStorage.getItem('weddhub_user_id') || ''}
+              styles={styles}
+              onLogout={handleLogout}
+            />
           </ProtectedRoute>
         }
       />
-
+      
       {/* נתיב מוגן לספקים מאושרים בלבד */}
       <Route
         path="/supplier-dashboard"
