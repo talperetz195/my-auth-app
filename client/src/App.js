@@ -27,13 +27,11 @@ function App() {
   const handleLogout = () => {
     localStorage.removeItem('weddhub_user');
     localStorage.removeItem('weddhub_role');
+    localStorage.removeItem('weddhub_user_id');
     setLoggedInUser(null);
     setUserRole('couple');
   };
 
-
-
-  
   // הפניה אוטומטית מהעמוד הראשי לפי תפקיד המשתמש
   const getHomeRedirect = () => {
     if (userRole === 'admin') return <Navigate to="/admin" replace />;
@@ -98,7 +96,7 @@ function App() {
           </ProtectedRoute>
         }
       />
-      
+
       {/* נתיב מוגן לספקים מאושרים בלבד */}
       <Route
         path="/supplier-dashboard"
@@ -133,17 +131,6 @@ function App() {
     </Routes>
   );
 }
-
-const adminBoxStyle = {
-  backgroundColor: '#faf8fe',
-  border: '1px solid #e2daf5',
-  borderRadius: '12px',
-  padding: '16px',
-  textAlign: 'center',
-  color: '#4c3882',
-  fontSize: '14px',
-  lineHeight: '1.5'
-};
 
 const styles = {
   container: {

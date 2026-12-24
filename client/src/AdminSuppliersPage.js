@@ -1,5 +1,25 @@
 import React, { useEffect, useState } from 'react';
 
+function formatCategories(supplier) {
+  if (Array.isArray(supplier.categories) && supplier.categories.length > 0) {
+    return supplier.categories.join(', ');
+  }
+  if (typeof supplier.categories === 'string' && supplier.categories.trim()) {
+    return supplier.categories;
+  }
+  return supplier.category || '—';
+}
+
+function formatContact(supplier) {
+  const contactParts = [
+    supplier.contact_name,
+    supplier.phone,
+    supplier.email || supplier.contact_email,
+  ].filter(Boolean);
+
+  return contactParts.length > 0 ? contactParts.join(' · ') : '—';
+}
+
 function AdminSuppliersPage({
   serverUrl = 'http://localhost:8000',
   adminEmail = '',
@@ -47,7 +67,7 @@ function AdminSuppliersPage({
   }, [serverUrl, adminUserId]);
 
   return (
-    <div style={styles.container}>
+    <div style={styles.container} dir="rtl">
       <div style={{ ...styles.card, maxWidth: '880px' }}>
         <div style={localStyles.topBar}>
           <div style={styles.brandBadge} translate="no">
@@ -101,22 +121,22 @@ function AdminSuppliersPage({
                 <tr>
                   <th style={localStyles.th}>מזהה</th>
                   <th style={localStyles.th}>שם עסק</th>
-                  <th style={localStyles.th}>קטגוריה</th>
-                  <th style={localStyles.th}>מייל / יצירת קשר</th>
+                  <th style={localStyles.th}>קטגוריות</th>
+                  <th style={localStyles.th}>יצירת קשר</th>
                   <th style={localStyles.th}>סטטוס</th>
                 </tr>
               </thead>
               <tbody>
-                {suppliers.map((supplier) => (
-                  <tr key={supplier.id}>
-                    <td style={localStyles.td}>{supplier.id}</td>
+                {suppliers.map((supplier, index) => (
+                  <tr key={supplier.id ?? supplier.supplier_id ?? index}>
+                    <td style={localStyles.td}>
+                      {supplier.id ?? supplier.supplier_id ?? '—'}
+                    </td>
                     <td style={localStyles.td}>
                       {supplier.business_name || supplier.name || '—'}
                     </td>
-                    <td style={localStyles.td}>{supplier.category || '—'}</td>
-                    <td style={localStyles.td}>
-                      {supplier.email || supplier.contact_email || '—'}
-                    </td>
+                    <td style={localStyles.td}>{formatCategories(supplier)}</td>
+                    <td style={localStyles.td}>{formatContact(supplier)}</td>
                     <td style={localStyles.td}>
                       <span style={localStyles.statusPill}>
                         {supplier.status || 'pending'}
@@ -130,7 +150,11 @@ function AdminSuppliersPage({
         )}
 
         {onLogout && (
-          <button style={styles.logoutButton} onClick={onLogout}>
+          <button
+            type="button"
+            style={styles.logoutButton}
+            onClick={onLogout}
+          >
             התנתקות מהמערכת
           </button>
         )}
