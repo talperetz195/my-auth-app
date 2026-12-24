@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Routes, Route, Link, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import AuthPage from './AuthPage';
 import CoupleProfile from './CoupleProfile';
 import ProtectedRoute from './ProtectedRoute';
+import SupplierApply from './SupplierApply';
 import AdminSuppliersPage from './AdminSuppliersPage';
 
 const SERVER_URL = 'http://localhost:8000';
@@ -127,20 +128,7 @@ function App() {
       {/* טופס הצטרפות ספק חדש (פתוח לכולם) */}
       <Route
         path="/supplier-apply"
-        element={
-          <div style={styles.container}>
-            <div style={styles.card}>
-              <div style={styles.brandBadge} translate="no">💍 WeddHub</div>
-              <h1 style={styles.title}>הגשת בקשת ספק</h1>
-              <p style={styles.subtitle}>
-                טופס הצטרפות ספקים יחובר לכאן על ידי דבורה לאה (משימה 3.1)
-              </p>
-              <Link to="/" style={styles.secondaryLink}>
-                חזרה למסך הכניסה ←
-              </Link>
-            </div>
-          </div>
-        }
+        element={<SupplierApply serverUrl={SERVER_URL} styles={styles} />}
       />
     </Routes>
   );
