@@ -62,6 +62,9 @@ function AuthPage({ serverUrl, onLoginSuccess, styles }) {
       const data = await response.json();
 
       if (response.ok) {
+        if (mode === 'login' && data.user_id !== undefined && data.user_id !== null) {
+          localStorage.setItem('weddhub_user_id', String(data.user_id));
+        }
         setMessage(data.message);
         setIsError(false);
         onLoginSuccess(email, data.role || 'couple');
@@ -187,7 +190,7 @@ function AuthPage({ serverUrl, onLoginSuccess, styles }) {
           </button>
 
           <p style={supplierStyles.footnote}>
-            * כניסת ספק פעילה מתאפשרת לאחר אישור מנהל המערכת
+            - כניסת ספק פעילה מתאפשרת לאחר אישור מנהל המערכת
           </p>
         </div>
       </form>
