@@ -1,5 +1,4 @@
 from typing import Any, Literal
-
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
@@ -9,6 +8,7 @@ router = APIRouter(prefix="/api/admin/suppliers", tags=["admin-suppliers"])
 
 class SupplierDecisionRequest(BaseModel):
     decision: Literal["approved", "rejected"]
+    rejection_reason: str | None = None
 
 
 def get_supabase_client() -> Any:
@@ -58,9 +58,16 @@ def decide_supplier(
     if supplier is None:
         raise HTTPException(status_code=404, detail="הספק לא נמצא")
 
+    update_data: dict[str, Any] = {"status": payload.decision}
+    if payload.decision == "rejected":
+        cleaned_reason = (payload.rejection_reason or "").strip()
+        update_data["rejection_reason"] = cleaned_reason or None
+    else:
+        update_data["rejection_reason"] = None
+
     (
         supabase.table("suppliers")
-        .update({"status": payload.decision})
+        .update(update_data)
         .eq("id", supplier_id)
         .execute()
     )
