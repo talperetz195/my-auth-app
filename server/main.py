@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from routers import admin_suppliers, auth, suppliers
+from db import supabase
 
 # יצירת אפליקציית FastAPI
 app = FastAPI()
@@ -29,3 +30,8 @@ def health_check():
 @app.get("/api/hello/{name}")
 def hello(name: str):
     return {"message": "hello", "name": name}
+
+def get_wired_supabase_client():
+    return supabase
+    
+app.dependency_overrides[admin_suppliers.get_supabase_client] = get_wired_supabase_client

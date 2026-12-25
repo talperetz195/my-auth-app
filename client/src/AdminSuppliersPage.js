@@ -29,8 +29,14 @@ function AdminSuppliersPage({
 }) {
   const [suppliers, setSuppliers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [busySupplierId, setBusySupplierId] = useState(null);
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
+
+  // סטייט לחלונית סיבת הדחייה
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [modalError, setModalError] = useState('');
 
   const loadPendingSuppliers = async () => {
     setLoading(true);
@@ -66,9 +72,114 @@ function AdminSuppliersPage({
     loadPendingSuppliers();
   }, [serverUrl, adminUserId]);
 
+  const openRejectModal = (supplier) => {
+    setModalError('');
+    setRejectionReason('');
+    setRejectTarget(supplier);
+  };
+
+  const closeRejectModal = () => {
+    const targetId = rejectTarget?.id ?? rejectTarget?.supplier_id;
+    if (targetId !== undefined && busySupplierId === targetId) {
+      return;
+    }
+    setRejectTarget(null);
+    setRejectionReason('');
+    setModalError('');
+  };
+
+  const handleDecision = async (supplier, decision, reason = null) => {
+    const supplierId = supplier.id ?? supplier.supplier_id;
+    if (supplierId === undefined || supplierId === null) {
+      setMessage('חסר מזהה ספק לעדכון');
+      setIsError(true);
+      return;
+    }
+
+    if (!adminUserId) {
+      setMessage('חסר מזהה מנהל (x-user-id) לביצוע הפעולה');
+      setIsError(true);
+      return;
+    }
+
+    setBusySupplierId(supplierId);
+    setMessage('');
+    setIsError(false);
+    setModalError('');
+
+    try {
+      const body = { decision };
+      if (decision === 'rejected') {
+        body.rejection_reason = (reason || '').trim() || null;
+      }
+
+      const response = await fetch(
+        `${serverUrl}/api/admin/suppliers/${supplierId}/decision`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-user-id': String(adminUserId),
+          },
+          body: JSON.stringify(body),
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        const errText = data.detail || 'עדכון הסטטוס נכשל';
+        if (decision === 'rejected' && rejectTarget) {
+          setModalError(errText);
+        } else {
+          setMessage(errText);
+          setIsError(true);
+        }
+        return;
+      }
+
+      setSuppliers((prev) =>
+        prev.filter((item) => (item.id ?? item.supplier_id) !== supplierId)
+      );
+
+      const businessName = supplier.business_name || supplier.name || `#${supplierId}`;
+      setMessage(
+        decision === 'approved'
+          ? `הספק "${businessName}" אושר והרשאתו עודכנה.`
+          : `בקשת הספק "${businessName}" נדחתה.`
+      );
+      setIsError(false);
+      setRejectTarget(null);
+      setRejectionReason('');
+    } catch (err) {
+      const errText = 'לא ניתן להתחבר לשרת לעדכון הסטטוס';
+      if (decision === 'rejected' && rejectTarget) {
+        setModalError(errText);
+      } else {
+        setMessage(errText);
+        setIsError(true);
+      }
+    } finally {
+      setBusySupplierId(null);
+    }
+  };
+
+  const handleConfirmReject = (e) => {
+    e.preventDefault();
+    if (!rejectTarget) return;
+
+    const trimmed = rejectionReason.trim();
+    if (!trimmed) {
+      setModalError('נא להזין סיבת דחייה לפני האישור.');
+      return;
+    }
+
+    handleDecision(rejectTarget, 'rejected', trimmed);
+  };
+
   return (
     <div style={styles.container} dir="rtl">
-      <div style={{ ...styles.card, maxWidth: '880px' }}>
+      <div style={{ ...styles.card, maxWidth: '980px' }}>
         <div style={localStyles.topBar}>
           <div style={styles.brandBadge} translate="no">
             👑 WeddHub Admin
@@ -76,12 +187,13 @@ function AdminSuppliersPage({
           <button
             type="button"
             onClick={loadPendingSuppliers}
-            disabled={loading}
+            disabled={loading || busySupplierId !== null}
             style={{
               ...styles.logoutButton,
               marginTop: 0,
-              opacity: loading ? 0.7 : 1,
-              cursor: loading ? 'not-allowed' : 'pointer',
+              opacity: loading || busySupplierId !== null ? 0.7 : 1,
+              cursor:
+                loading || busySupplierId !== null ? 'not-allowed' : 'pointer',
             }}
           >
             {loading ? 'טוען...' : 'רענון רשימה'}
@@ -124,26 +236,69 @@ function AdminSuppliersPage({
                   <th style={localStyles.th}>קטגוריות</th>
                   <th style={localStyles.th}>יצירת קשר</th>
                   <th style={localStyles.th}>סטטוס</th>
+                  <th style={localStyles.th}>פעולות</th>
                 </tr>
               </thead>
               <tbody>
-                {suppliers.map((supplier, index) => (
-                  <tr key={supplier.id ?? supplier.supplier_id ?? index}>
-                    <td style={localStyles.td}>
-                      {supplier.id ?? supplier.supplier_id ?? '—'}
-                    </td>
-                    <td style={localStyles.td}>
-                      {supplier.business_name || supplier.name || '—'}
-                    </td>
-                    <td style={localStyles.td}>{formatCategories(supplier)}</td>
-                    <td style={localStyles.td}>{formatContact(supplier)}</td>
-                    <td style={localStyles.td}>
-                      <span style={localStyles.statusPill}>
-                        {supplier.status || 'pending'}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {suppliers.map((supplier, index) => {
+                  const supplierId = supplier.id ?? supplier.supplier_id;
+                  const isBusy =
+                    supplierId !== undefined &&
+                    supplierId !== null &&
+                    busySupplierId === supplierId;
+
+                  return (
+                    <tr key={supplierId ?? index}>
+                      <td style={localStyles.td}>{supplierId ?? '—'}</td>
+                      <td style={localStyles.td}>
+                        {supplier.business_name || supplier.name || '—'}
+                      </td>
+                      <td style={localStyles.td}>{formatCategories(supplier)}</td>
+                      <td style={localStyles.td}>{formatContact(supplier)}</td>
+                      <td style={localStyles.td}>
+                        <span style={localStyles.statusPill}>
+                          {supplier.status || 'pending'}
+                        </span>
+                      </td>
+                      <td style={localStyles.td}>
+                        <div style={localStyles.actionsWrap}>
+                          <button
+                            type="button"
+                            disabled={isBusy || busySupplierId !== null}
+                            onClick={() => handleDecision(supplier, 'approved')}
+                            style={{
+                              ...localStyles.approveBtn,
+                              opacity:
+                                isBusy || busySupplierId !== null ? 0.65 : 1,
+                              cursor:
+                                isBusy || busySupplierId !== null
+                                  ? 'not-allowed'
+                                  : 'pointer',
+                            }}
+                          >
+                            {isBusy ? 'מעדכן...' : 'אישור'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy || busySupplierId !== null}
+                            onClick={() => openRejectModal(supplier)}
+                            style={{
+                              ...localStyles.rejectBtn,
+                              opacity:
+                                isBusy || busySupplierId !== null ? 0.65 : 1,
+                              cursor:
+                                isBusy || busySupplierId !== null
+                                  ? 'not-allowed'
+                                  : 'pointer',
+                            }}
+                          >
+                            דחייה
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -159,6 +314,70 @@ function AdminSuppliersPage({
           </button>
         )}
       </div>
+
+      {rejectTarget && (
+        <div style={localStyles.modalBackdrop} role="dialog" aria-modal="true">
+          <div style={localStyles.modalCard}>
+            <h2 style={localStyles.modalTitle}>דחיית בקשת ספק</h2>
+            <p style={localStyles.modalSubtitle}>
+              ספק:{' '}
+              <strong>
+                {rejectTarget.business_name ||
+                  rejectTarget.name ||
+                  `#${rejectTarget.id ?? rejectTarget.supplier_id}`}
+              </strong>
+            </p>
+
+            <form onSubmit={handleConfirmReject}>
+              <label
+                htmlFor="rejection-reason-input"
+                style={localStyles.modalLabel}
+              >
+                סיבת הדחייה
+              </label>
+              <textarea
+                id="rejection-reason-input"
+                rows={4}
+                value={rejectionReason}
+                onChange={(e) => {
+                  setRejectionReason(e.target.value);
+                  if (modalError) setModalError('');
+                }}
+                placeholder="לדוגמה: חסרים מסמכי רישוי או פרטי יצירת קשר אינם מלאים..."
+                style={localStyles.textarea}
+                disabled={busySupplierId !== null}
+              />
+
+              {modalError && (
+                <div style={localStyles.modalError}>{modalError}</div>
+              )}
+
+              <div style={localStyles.modalActions}>
+                <button
+                  type="button"
+                  onClick={closeRejectModal}
+                  disabled={busySupplierId !== null}
+                  style={localStyles.cancelBtn}
+                >
+                  ביטול
+                </button>
+                <button
+                  type="submit"
+                  disabled={busySupplierId !== null}
+                  style={{
+                    ...localStyles.rejectBtn,
+                    opacity: busySupplierId !== null ? 0.65 : 1,
+                    cursor:
+                      busySupplierId !== null ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  {busySupplierId !== null ? 'שולח...' : 'אישור דחייה'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -204,6 +423,7 @@ const localStyles = {
     padding: '12px 14px',
     color: '#2c2247',
     borderBottom: '1px solid #efeaf9',
+    verticalAlign: 'middle',
   },
   statusPill: {
     display: 'inline-block',
@@ -214,6 +434,103 @@ const localStyles = {
     border: '1px solid #fde68a',
     fontSize: '12px',
     fontWeight: '600',
+  },
+  actionsWrap: {
+    display: 'flex',
+    gap: '8px',
+    alignItems: 'center',
+    flexWrap: 'nowrap',
+  },
+  approveBtn: {
+    padding: '6px 12px',
+    borderRadius: '8px',
+    border: '1px solid #86efac',
+    backgroundColor: '#16a34a',
+    color: '#ffffff',
+    fontSize: '13px',
+    fontWeight: '600',
+    whiteSpace: 'nowrap',
+  },
+  rejectBtn: {
+    padding: '6px 12px',
+    borderRadius: '8px',
+    border: '1px solid #fca5a5',
+    backgroundColor: '#dc2626',
+    color: '#ffffff',
+    fontSize: '13px',
+    fontWeight: '600',
+    whiteSpace: 'nowrap',
+  },
+  modalBackdrop: {
+    position: 'fixed',
+    inset: 0,
+    backgroundColor: 'rgba(24, 16, 48, 0.5)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '16px',
+    zIndex: 1000,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: '460px',
+    backgroundColor: '#ffffff',
+    borderRadius: '16px',
+    padding: '24px',
+    boxShadow: '0 20px 45px rgba(24, 16, 48, 0.25)',
+    textAlign: 'right',
+  },
+  modalTitle: {
+    margin: '0 0 6px',
+    fontSize: '20px',
+    color: '#2c2247',
+  },
+  modalSubtitle: {
+    margin: '0 0 14px',
+    fontSize: '14px',
+    color: '#5f5773',
+  },
+  modalLabel: {
+    display: 'block',
+    marginBottom: '8px',
+    fontSize: '14px',
+    fontWeight: '600',
+    color: '#4c3882',
+  },
+  textarea: {
+    width: '100%',
+    boxSizing: 'border-box',
+    padding: '10px 12px',
+    borderRadius: '10px',
+    border: '1px solid #d5cbed',
+    fontSize: '14px',
+    fontFamily: 'inherit',
+    resize: 'vertical',
+  },
+  modalError: {
+    marginTop: '8px',
+    padding: '8px 12px',
+    borderRadius: '8px',
+    backgroundColor: '#fef2f2',
+    color: '#b91c1c',
+    border: '1px solid #fecaca',
+    fontSize: '13px',
+  },
+  modalActions: {
+    marginTop: '16px',
+    display: 'flex',
+    justifyContent: 'flex-end',
+    gap: '10px',
+  },
+  cancelBtn: {
+    padding: '8px 14px',
+    borderRadius: '8px',
+    border: '1px solid #d5cbed',
+    backgroundColor: '#f6f4fc',
+    color: '#4c3882',
+    fontSize: '13px',
+    fontWeight: '600',
+    cursor: 'pointer',
   },
 };
 
