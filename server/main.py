@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from routers import admin_suppliers, auth, suppliers
+from routers import admin_suppliers, auth, couple_profile, suppliers
 from db import supabase
 
 # יצירת אפליקציית FastAPI
@@ -19,6 +19,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(suppliers.router)
 app.include_router(admin_suppliers.router)
+app.include_router(couple_profile.router)
 
 
 # נקודת קצה לבדיקה שהשרת עובד
