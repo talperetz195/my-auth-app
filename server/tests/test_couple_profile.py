@@ -70,7 +70,7 @@ class FakeQuery:
             row.setdefault("id", max((item.get("id", 0) for item in rows), default=0) + 1)
             rows.append(row)
             matched = [row]
-        return FakeResult(matched)
+        return FakeResult([dict(row) for row in matched])
 
 
 class FakeSupabase:
@@ -118,7 +118,7 @@ def user(user_id: int, email: str, role: str = "couple") -> dict[str, Any]:
     return {"id": user_id, "email": email, "role": role}
 
 
-def test_partner_registering_with_saved_email_gets_and_links_profile(
+def test_existing_partner_is_linked_when_owner_saves(
     client_factory: Callable[[list[dict[str, Any]]], tuple[TestClient, FakeSupabase]],
 ) -> None:
     client, supabase = client_factory(
@@ -135,6 +135,26 @@ def test_partner_registering_with_saved_email_gets_and_links_profile(
 
     assert response.status_code == 200
     assert response.json()["profile"]["partner1_name"] == "Ari"
+    assert response.json()["profile"]["partner2_user_id"] == 2
+    assert supabase.tables["couple_profiles"][0]["partner2_user_id"] == 2
+
+
+def test_partner_registering_after_save_is_linked_on_first_get(
+    client_factory: Callable[[list[dict[str, Any]]], tuple[TestClient, FakeSupabase]],
+) -> None:
+    client, supabase = client_factory([user(1, "owner@example.com")])
+    saved = client.put(
+        "/api/couple-profile",
+        headers={"x-user-id": "1"},
+        json=profile_payload(),
+    )
+    assert saved.status_code == 200
+    assert supabase.tables["couple_profiles"][0]["partner2_user_id"] is None
+
+    supabase.tables["users"].append(user(2, "partner@example.com"))
+    response = client.get("/api/couple-profile", headers={"x-user-id": "2"})
+
+    assert response.status_code == 200
     assert response.json()["profile"]["partner2_user_id"] == 2
     assert supabase.tables["couple_profiles"][0]["partner2_user_id"] == 2
 
