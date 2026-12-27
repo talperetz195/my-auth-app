@@ -62,7 +62,7 @@ function AuthPage({ serverUrl, onLoginSuccess, styles }) {
       const data = await response.json();
 
       if (response.ok) {
-        if (mode === 'login' && data.user_id !== undefined && data.user_id !== null) {
+        if (data.user_id !== undefined && data.user_id !== null) {
           localStorage.setItem('weddhub_user_id', String(data.user_id));
         }
         setMessage(data.message);
