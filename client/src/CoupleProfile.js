@@ -1,6 +1,28 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 
-function CoupleProfile({ userEmail, styles, onLogout }) {
+// מגזרים: הערך באנגלית נשמר בשרת, התווית בעברית מוצגת
+const SECTORS = [
+  { value: 'haredi', label: 'חרדי' },
+  { value: 'religious', label: 'דתי לאומי' },
+  { value: 'traditional', label: 'מסורתי' },
+  { value: 'secular', label: 'חילוני' },
+  { value: 'other', label: 'מעורב / אחר' },
+];
+const sectorLabel = (value) => SECTORS.find((s) => s.value === value)?.label || value;
+
+// הפיכת פרופיל מהשרת למבנה שמסך הסיכום מציג
+const toSummary = (p) => ({
+  partner1Name: p.partner1_name,
+  partner2Name: p.partner2_name,
+  partner2Email: p.partner2_email,
+  partner2Linked: Boolean(p.partner2_user_id),
+  weddingDate: p.wedding_date,
+  sector: sectorLabel(p.sector),
+  city: p.city || 'טרם נקבע',
+  guestsCount: p.guest_count || 'טרם נקבע',
+});
+
+function CoupleProfile({ userEmail, userId, serverUrl, styles, onLogout }) {
   const [partner1Name, setPartner1Name] = useState('');
   const [partner2Name, setPartner2Name] = useState('');
   const [partner2Email, setPartner2Email] = useState('');
@@ -14,7 +36,54 @@ function CoupleProfile({ userEmail, styles, onLogout }) {
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [savedProfile, setSavedProfile] = useState(null);
 
-  const handleSaveProfile = (e) => {
+  // טעינה, שמירה, והאם המשתמש המחובר הוא בן/בת הזוג השני
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [isPartner, setIsPartner] = useState(false);
+
+  // שליפת הפרופיל מהשרת ומילוי הטופס
+  const loadProfile = useCallback(async () => {
+    if (!userId) {
+      setMessage('יש להתנתק ולהתחבר מחדש');
+      setIsError(true);
+      setLoadingProfile(false);
+      return;
+    }
+    try {
+      const response = await fetch(`${serverUrl}/api/couple-profile`, {
+        headers: { 'x-user-id': String(userId) },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok) {
+        const p = data.profile;
+        if (p) {
+          setPartner1Name(p.partner1_name || '');
+          setPartner2Name(p.partner2_name || '');
+          setPartner2Email(p.partner2_email || '');
+          setWeddingDate(p.wedding_date || '');
+          setSector(p.sector || '');
+          setCity(p.city || '');
+          setGuestsCount(p.guest_count ? String(p.guest_count) : '');
+          setIsPartner(String(p.partner2_user_id) === String(userId));
+          setSavedProfile(toSummary(p));
+        }
+      } else {
+        setMessage(typeof data.detail === 'string' ? data.detail : 'אירעה שגיאה בטעינת הפרופיל');
+        setIsError(true);
+      }
+    } catch {
+      setMessage('לא ניתן להתחבר לשרת');
+      setIsError(true);
+    } finally {
+      setLoadingProfile(false);
+    }
+  }, [serverUrl, userId]);
+
+  useEffect(() => {
+    loadProfile();
+  }, [loadProfile]);
+
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
 
     if (!partner1Name.trim() || !partner2Name.trim()) {
@@ -24,7 +93,8 @@ function CoupleProfile({ userEmail, styles, onLogout }) {
     }
 
     const trimmedPartnerEmail = partner2Email.trim();
-    if (trimmedPartnerEmail) {
+    // בדיקות האימייל רק לבעל הפרופיל: לבן/בת הזוג השני השדה נעול, והאימייל בו הוא שלו
+    if (trimmedPartnerEmail && !isPartner) {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(trimmedPartnerEmail)) {
         setMessage('כתובת האימייל של בן/בת הזוג השני אינה תקינה');
@@ -65,20 +135,39 @@ function CoupleProfile({ userEmail, styles, onLogout }) {
       return;
     }
 
-    const profileData = {
-      partner1Name: partner1Name.trim(),
-      partner2Name: partner2Name.trim(),
-      partner2Email: trimmedPartnerEmail || null,
-      weddingDate,
-      sector,
-      city: city.trim() || 'טרם נקבע',
-      guestsCount: guestsCount || 'טרם נקבע'
-    };
-
-    setSavedProfile(profileData);
-    setMessage('פרופיל הזוג נשמר בהצלחה!');
-    setIsError(false);
-    setCopiedInvite(false);
+    // שמירה בשרת
+    setSaving(true);
+    try {
+      const response = await fetch(`${serverUrl}/api/couple-profile`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-user-id': String(userId) },
+        body: JSON.stringify({
+          partner1_name: partner1Name.trim(),
+          partner2_name: partner2Name.trim(),
+          partner2_email: trimmedPartnerEmail || null,
+          wedding_date: weddingDate,
+          sector,
+          city: city.trim() || null,
+          guest_count: guestsCount ? Number(guestsCount) : null,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok) {
+        // טוענים מחדש, כדי לקבל גם את מצב הקישור של בן/בת הזוג
+        await loadProfile();
+        setMessage(data.message || 'פרופיל הזוג נשמר בהצלחה!');
+        setIsError(false);
+        setCopiedInvite(false);
+      } else {
+        setMessage(typeof data.detail === 'string' ? data.detail : 'אירעה שגיאה, בדקו את הפרטים');
+        setIsError(true);
+      }
+    } catch {
+      setMessage('לא ניתן להתחבר לשרת');
+      setIsError(true);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleCopyInvite = () => {
@@ -86,6 +175,18 @@ function CoupleProfile({ userEmail, styles, onLogout }) {
     setCopiedInvite(true);
     setTimeout(() => setCopiedInvite(false), 3000);
   };
+
+  // מסך טעינה
+  if (loadingProfile) {
+    return (
+      <div style={styles.container}>
+        <div style={{ ...styles.card, maxWidth: '470px' }}>
+          <div style={styles.brandBadge} translate="no">💍 WeddHub</div>
+          <p style={styles.subtitle}>טוען את הפרופיל...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={styles.container}>
@@ -99,35 +200,49 @@ function CoupleProfile({ userEmail, styles, onLogout }) {
             </h1>
             <p style={styles.subtitle}>הפרופיל שלכם מוכן! הנה פרטי האירוע:</p>
 
-            <div
-              style={{
-                ...profileStyles.shareBanner,
-                backgroundColor: savedProfile.partner2Email ? '#fefce8' : '#f3effb',
-                borderColor: savedProfile.partner2Email ? '#fde047' : '#d5cbed',
-                color: savedProfile.partner2Email ? '#854d0e' : '#5f469e'
-              }}
-            >
-              {savedProfile.partner2Email ? (
-                <div style={profileStyles.shareContent}>
+            {/* שלושה מצבים: מקושר / ממתין להצטרפות / פרופיל אישי */}
+            {savedProfile.partner2Linked ? (
+              <div
+                style={{
+                  ...profileStyles.shareBanner,
+                  backgroundColor: '#f0fdf4',
+                  borderColor: '#bbf7d0',
+                  color: '#15803d'
+                }}
+              >
+                ✅ <strong>ניהול משותף פעיל:</strong> שני בני הזוג מחוברים לפרופיל
+              </div>
+            ) : (
+              <div
+                style={{
+                  ...profileStyles.shareBanner,
+                  backgroundColor: savedProfile.partner2Email ? '#fefce8' : '#f3effb',
+                  borderColor: savedProfile.partner2Email ? '#fde047' : '#d5cbed',
+                  color: savedProfile.partner2Email ? '#854d0e' : '#5f469e'
+                }}
+              >
+                {savedProfile.partner2Email ? (
+                  <div style={profileStyles.shareContent}>
+                    <span>
+                      ⏳ <strong>ניהול משותף:</strong> ממתין להצטרפות של{' '}
+                      <strong>{savedProfile.partner2Name}</strong> (
+                      <span dir="ltr">{savedProfile.partner2Email}</span>)
+                    </span>
+                    <button
+                      type="button"
+                      style={profileStyles.copyBtn}
+                      onClick={handleCopyInvite}
+                    >
+                      {copiedInvite ? '✅ הקישור הועתק!' : '🔗 העתקת קישור הזמנה'}
+                    </button>
+                  </div>
+                ) : (
                   <span>
-                    ⏳ <strong>ניהול משותף:</strong> ממתין להצטרפות של{' '}
-                    <strong>{savedProfile.partner2Name}</strong> (
-                    <span dir="ltr">{savedProfile.partner2Email}</span>)
+                    👤 <strong>מצב שיתוף:</strong> פרופיל אישי (ניתן להוסיף בן/בת זוג בעריכה)
                   </span>
-                  <button
-                    type="button"
-                    style={profileStyles.copyBtn}
-                    onClick={handleCopyInvite}
-                  >
-                    {copiedInvite ? '✅ הקישור הועתק!' : '🔗 העתקת קישור הזמנה'}
-                  </button>
-                </div>
-              ) : (
-                <span>
-                  👤 <strong>מצב שיתוף:</strong> פרופיל אישי (ניתן להוסיף בן/בת זוג בעריכה)
-                </span>
-              )}
-            </div>
+                )}
+              </div>
+            )}
 
             <div style={profileStyles.detailsBox}>
               <div style={profileStyles.detailRow}>
@@ -147,7 +262,7 @@ function CoupleProfile({ userEmail, styles, onLogout }) {
                 <span style={profileStyles.detailValue}>{savedProfile.guestsCount}</span>
               </div>
               <div style={{ ...profileStyles.detailRow, borderBottom: 'none', paddingBottom: 0 }}>
-                <span style={profileStyles.detailLabel}>✉️ חשבון ראשי:</span>
+                <span style={profileStyles.detailLabel}>✉️ מחובר/ת כ:</span>
                 <span style={profileStyles.detailValue}>{userEmail}</span>
               </div>
             </div>
@@ -205,11 +320,12 @@ function CoupleProfile({ userEmail, styles, onLogout }) {
             <div style={styles.fieldGroup}>
               <label style={styles.label}>אימייל בן/בת זוג 2 (לניהול משותף)</label>
               <input
-                style={styles.input}
+                style={{ ...styles.input, ...(isPartner ? { opacity: 0.6 } : {}) }}
                 type="email"
                 placeholder="partner@example.com (אופציונלי)"
                 value={partner2Email}
                 onChange={(e) => setPartner2Email(e.target.value)}
+                disabled={isPartner}
               />
             </div>
 
@@ -232,11 +348,9 @@ function CoupleProfile({ userEmail, styles, onLogout }) {
                   onChange={(e) => setSector(e.target.value)}
                 >
                   <option value="">בחרו מגזר...</option>
-                  <option value="חרדי">חרדי</option>
-                  <option value="דתי לאומי">דתי לאומי</option>
-                  <option value="מסורתי">מסורתי</option>
-                  <option value="חילוני">חילוני</option>
-                  <option value="מעורב / אחר">מעורב / אחר</option>
+                  {SECTORS.map((s) => (
+                    <option key={s.value} value={s.value}>{s.label}</option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -265,8 +379,8 @@ function CoupleProfile({ userEmail, styles, onLogout }) {
               </div>
             </div>
 
-            <button type="submit" style={styles.button}>
-              שמירת פרופיל זוג ✨
+            <button type="submit" style={styles.button} disabled={saving}>
+              {saving ? 'שומר...' : 'שמירת פרופיל זוג ✨'}
             </button>
 
             {message && (

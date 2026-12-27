@@ -69,6 +69,8 @@ function App() {
           >
             <CoupleProfile
               userEmail={loggedInUser}
+              userId={localStorage.getItem('weddhub_user_id') || ''}
+              serverUrl={SERVER_URL}
               styles={styles}
               onLogout={handleLogout}
             />
