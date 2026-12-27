@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from server.routers import admin_suppliers
+from routers import admin_suppliers
 
 
 class FakeResult:
@@ -89,7 +89,7 @@ def test_non_admin_cannot_access_admin_endpoints(
     path: str,
     payload: dict[str, Any] | None,
 ) -> None:
-    client, _ = client_factory(role)
+    client, supabase = client_factory(role)
 
     if payload is None:
         response = client.get(path, headers={"x-user-id": "1"})
@@ -97,6 +97,9 @@ def test_non_admin_cannot_access_admin_endpoints(
         response = client.patch(path, headers={"x-user-id": "1"}, json=payload)
 
     assert response.status_code == 403
+    assert supabase.tables["suppliers"][0]["status"] == "pending"
+    user = next(user for user in supabase.tables["users"] if user["id"] == 2)
+    assert user["role"] == "supplier"
 
 
 @pytest.mark.parametrize(

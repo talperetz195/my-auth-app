@@ -217,3 +217,9 @@ docker compose down
 - **`ports: "8000:8000"`** — מיפוי פורט 8000 במחשב שלנו לפורט 8000 בתוך הקונטיינר.
 - **`env_file: .env`** — העברת כל משתני הסביבה מקובץ `.env` לתוך הקונטיינר.
 - **`volumes`** — סנכרון קבצים בין המחשב לקונטיינר, כך ששינויי קוד מתעדכנים מיד בלי לבנות מחדש.
+
+## Running tests
+
+```bash
+docker compose exec server sh -c "pip install -r requirements-dev.txt && python -m pytest"
+```
