@@ -33,12 +33,17 @@ def register(credentials: UserCredentials):
     password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
     # שמירה בבסיס הנתונים
-    supabase.table("users").insert({
+    new_user = supabase.table("users").insert({
         "email": email,
         "password_hash": password_hash
     }).execute()
 
-    return {"message": "ההרשמה הושלמה בהצלחה!"}
+    # מחזירים את המזהה כדי שהלקוח ישמור אותו (נכנסים מיד אחרי ההרשמה)
+    return {
+        "message": "ההרשמה הושלמה בהצלחה!",
+        "user_id": new_user.data[0]["id"],
+        "role": "couple",
+    }
 
 
 # בדיקה שבקשת הספק אושרה. אם לא, ההתחברות נחסמת עם הודעה מתאימה
