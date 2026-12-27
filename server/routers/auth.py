@@ -41,6 +41,29 @@ def register(credentials: UserCredentials):
     return {"message": "ההרשמה הושלמה בהצלחה!"}
 
 
+# בדיקה שבקשת הספק אושרה. אם לא, ההתחברות נחסמת עם הודעה מתאימה
+def check_supplier_approved(user_id: int):
+    result = (
+        supabase.table("suppliers")
+        .select("status, rejection_reason")
+        .eq("user_id", user_id)
+        .execute()
+    )
+    supplier = result.data[0] if result.data else None
+    if supplier is None:
+        raise HTTPException(status_code=403, detail="לא נמצאה בקשת הצטרפות לחשבון הספק")
+
+    if supplier["status"] == "rejected":
+        reason = (supplier.get("rejection_reason") or "").strip()
+        detail = "בקשת ההצטרפות נדחתה"
+        if reason:
+            detail += f". סיבה: {reason}"
+        raise HTTPException(status_code=403, detail=detail)
+
+    if supplier["status"] != "approved":
+        raise HTTPException(status_code=403, detail="הבקשה שלך עדיין ממתינה לאישור מנהל המערכת")
+
+
 # --- נקודת קצה: כניסה ---
 @router.post("/api/login")
 def login(credentials: UserCredentials):
@@ -69,6 +92,10 @@ def login(credentials: UserCredentials):
 
     if not password_matches:
         raise HTTPException(status_code=401, detail="מייל או סיסמה שגויים")
+
+    # ספק יכול להתחבר רק אחרי שמנהל המערכת אישר את הבקשה שלו (302.6)
+    if user.get("role") == "supplier":
+        check_supplier_approved(user["id"])
 
     return {
         "message": f"ברוך הבא, {email}!",
