@@ -12,6 +12,7 @@ const CATEGORIES = [
   { value: 'bride_guidance', label: 'הדרכת כלות' },
   { value: 'groom_guidance', label: 'הדרכת חתנים' },
   { value: 'bridal_dresses', label: 'סטודיו לשמלות כלה' },
+  { value: 'other', label: 'אחר' },
 ];
 
 const REGIONS = [
@@ -35,6 +36,7 @@ function SupplierApply({ serverUrl, styles }) {
     region: '', city: '', website: '', description: '',
   });
   const [categories, setCategories] = useState([]);
+  const [otherCategory, setOtherCategory] = useState('');
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [loading, setLoading] = useState(false);
@@ -50,6 +52,19 @@ function SupplierApply({ serverUrl, styles }) {
     );
   };
 
+  // בדיקת מילים בשדה "אחר" (מוגבל לעד 9 מילים ו-60 תווים)
+  const handleOtherCategoryChange = (e) => {
+    const val = e.target.value;
+    const words = val.trim().split(/\s+/).filter(Boolean);
+    if (words.length <= 9) {
+      setOtherCategory(val);
+    }
+  };
+
+  const otherWordCount = otherCategory.trim()
+    ? otherCategory.trim().split(/\s+/).filter(Boolean).length
+    : 0;
+
   // בדיקות בצד הלקוח (השרת בודק שוב בכל מקרה)
   const validate = () => {
     if (!emailRegex.test(form.email.trim())) return 'כתובת אימייל לא תקינה';
@@ -58,6 +73,11 @@ function SupplierApply({ serverUrl, styles }) {
     if (!form.businessName.trim() || !form.contactName.trim() || !form.phone.trim())
       return 'נא למלא את כל שדות החובה';
     if (categories.length === 0) return 'יש לבחור לפחות תחום אחד';
+    if (categories.includes('other')) {
+      const trimmedOther = otherCategory.trim();
+      if (!trimmedOther) return "נא לפרט את תחום העיסוק תחת 'אחר'";
+      if (trimmedOther.split(/\s+/).length > 9) return "פירוט תחום 'אחר' מוגבל לעד 9 מילים";
+    }
     if (!form.region) return 'יש לבחור אזור';
     return '';
   };
@@ -72,6 +92,11 @@ function SupplierApply({ serverUrl, styles }) {
       return;
     }
 
+    // החלפת 'other' בטקסט החופשי שנכתב כך שהכל נשלח בתוך מערך categories המקורי
+    const finalCategories = categories.map((c) =>
+      c === 'other' ? otherCategory.trim() : c
+    );
+
     setLoading(true);
     try {
       const response = await fetch(`${serverUrl}/api/register-supplier`, {
@@ -82,7 +107,7 @@ function SupplierApply({ serverUrl, styles }) {
           password: form.password,
           business_name: form.businessName.trim(),
           contact_name: form.contactName.trim(),
-          categories,
+          categories: finalCategories,
           phone: form.phone.trim(),
           region: form.region,
           city: form.city.trim() || null,
@@ -125,8 +150,6 @@ function SupplierApply({ serverUrl, styles }) {
         <div style={styles.brandBadge} translate="no">💍 WeddHub</div>
         <h1 style={styles.title}>הגשת בקשת ספק</h1>
         <p style={styles.subtitle}>מלאו את הפרטים, והבקשה תועבר לאישור מנהל המערכת</p>
-
-        {error && <div style={{ ...styles.alertBox, ...errorBox }}>{error}</div>}
 
         <form onSubmit={handleSubmit} noValidate>
           {/* פרטי התחברות */}
@@ -176,6 +199,22 @@ function SupplierApply({ serverUrl, styles }) {
                 </label>
               ))}
             </div>
+
+            {categories.includes('other') && (
+              <div style={{ ...styles.fieldGroup, marginBottom: '14px' }}>
+                <label style={styles.label}>
+                  פירוט תחום "אחר" * ({otherWordCount}/9 מילים)
+                </label>
+                <input
+                  style={styles.input}
+                  type="text"
+                  maxLength={60}
+                  placeholder="לדוגמה: בר מתוקים, עמדת צילום, קייטרינג..."
+                  value={otherCategory}
+                  onChange={handleOtherCategoryChange}
+                />
+              </div>
+            )}
           </div>
 
           {/* מיקום */}
@@ -214,6 +253,12 @@ function SupplierApply({ serverUrl, styles }) {
           <button style={styles.button} type="submit" disabled={loading}>
             {loading ? 'שולח...' : 'שליחת בקשה'}
           </button>
+
+          {error && (
+            <div style={{ ...styles.alertBox, ...errorBox, marginTop: '12px' }}>
+              {error}
+            </div>
+          )}
         </form>
 
         <Link to="/" style={styles.secondaryLink}>חזרה למסך הכניסה ←</Link>

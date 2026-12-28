@@ -8,11 +8,7 @@ from utils import validate_credentials
 router = APIRouter()
 
 
-# התחומים והאזורים המותרים (זהים לאילוצים בטבלת suppliers)
-SupplierCategory = Literal[
-    "photography", "dj", "design", "makeup", "hair", "venue",
-    "bride_guidance", "groom_guidance", "bridal_dresses",
-]
+# האזורים המותרים (זהים לאילוצים בטבלת suppliers)
 SupplierRegion = Literal["north", "center", "jerusalem", "south", "sharon", "shfela"]
 
 
@@ -22,7 +18,7 @@ class SupplierRegistration(BaseModel):
     password: str
     business_name: str = Field(min_length=1)
     contact_name: str = Field(min_length=1)
-    categories: list[SupplierCategory] = Field(min_length=1)  # לפחות תחום אחד
+    categories: list[str] = Field(min_length=1)  # תומך גם בתחומים קבועים וגם בטקסט חופשי מ"אחר"
     phone: str = Field(min_length=1)
     region: SupplierRegion
     city: str | None = None
@@ -36,12 +32,25 @@ def register_supplier(data: SupplierRegistration):
     # 1. בדיקת אימייל וסיסמה
     validate_credentials(data.email, data.password)
 
-    # 2. בדיקה שהמייל לא רשום כבר
+    # 2. ניקוי ובדיקת תקינות התחומים (כולל פירוט "אחר" עד 9 מילים ו-60 תווים)
+    cleaned_categories = []
+    for c in data.categories:
+        item = c.strip() if c else ""
+        if not item or item == "other":
+            continue
+        if len(item) > 60 or len(item.split()) > 9:
+            raise HTTPException(status_code=400, detail="כל תחום עיסוק מוגבל לעד 9 מילים")
+        cleaned_categories.append(item)
+
+    if not cleaned_categories:
+        raise HTTPException(status_code=400, detail="נא לבחור לפחות תחום אחד או לפרט תחת 'אחר'")
+
+    # 3. בדיקה שהמייל לא רשום כבר
     existing = supabase.table("users").select("id").eq("email", data.email).execute()
     if existing.data:
         raise HTTPException(status_code=400, detail="המייל כבר רשום במערכת")
 
-    # 3. יצירת משתמש עם תפקיד ספק (השרת קובע את התפקיד, לא הלקוח)
+    # 4. יצירת משתמש עם תפקיד ספק (השרת קובע את התפקיד, לא הלקוח)
     password_hash = bcrypt.hashpw(data.password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
     user = supabase.table("users").insert({
         "email": data.email,
@@ -50,13 +59,13 @@ def register_supplier(data: SupplierRegistration):
     }).execute()
     user_id = user.data[0]["id"]
 
-    # 4. שמירת פרטי העסק (הסטטוס נשאר 'pending' מברירת המחדל)
+    # 5. שמירת פרטי העסק (הסטטוס נשאר 'pending' מברירת המחדל)
     try:
         supabase.table("suppliers").insert({
             "user_id": user_id,
             "business_name": data.business_name.strip(),
             "contact_name": data.contact_name.strip(),
-            "categories": list(dict.fromkeys(data.categories)),  # בלי כפילויות
+            "categories": list(dict.fromkeys(cleaned_categories)),  # בלי כפילויות
             "phone": data.phone.strip(),
             "region": data.region,
             "city": data.city,
@@ -69,5 +78,5 @@ def register_supplier(data: SupplierRegistration):
         supabase.table("users").delete().eq("id", user_id).execute()
         raise HTTPException(status_code=500, detail="שמירת הבקשה נכשלה, נסו שוב")
 
-    # 5. תשובה ללקוח
+    # 6. תשובה ללקוח
     return {"message": "הבקשה נשלחה וממתינה לאישור מנהל המערכת"}
