@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 
-// מגזרים: הערך באנגלית נשמר בשרת, התווית בעברית מוצגת
 const SECTORS = [
   { value: 'haredi', label: 'חרדי' },
   { value: 'religious', label: 'דתי לאומי' },
@@ -10,7 +10,6 @@ const SECTORS = [
 ];
 const sectorLabel = (value) => SECTORS.find((s) => s.value === value)?.label || value;
 
-// הפיכת פרופיל מהשרת למבנה שמסך הסיכום מציג
 const toSummary = (p) => ({
   partner1Name: p.partner1_name,
   partner2Name: p.partner2_name,
@@ -23,6 +22,8 @@ const toSummary = (p) => ({
 });
 
 function CoupleProfile({ userEmail, userId, serverUrl, styles, onLogout }) {
+  const navigate = useNavigate();
+
   const [partner1Name, setPartner1Name] = useState('');
   const [partner2Name, setPartner2Name] = useState('');
   const [partner2Email, setPartner2Email] = useState('');
@@ -36,12 +37,10 @@ function CoupleProfile({ userEmail, userId, serverUrl, styles, onLogout }) {
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [savedProfile, setSavedProfile] = useState(null);
 
-  // טעינה, שמירה, והאם המשתמש המחובר הוא בן/בת הזוג השני
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [saving, setSaving] = useState(false);
   const [isPartner, setIsPartner] = useState(false);
 
-  // שליפת הפרופיל מהשרת ומילוי הטופס
   const loadProfile = useCallback(async () => {
     if (!userId) {
       setMessage('יש להתנתק ולהתחבר מחדש');
@@ -93,7 +92,6 @@ function CoupleProfile({ userEmail, userId, serverUrl, styles, onLogout }) {
     }
 
     const trimmedPartnerEmail = partner2Email.trim();
-    // בדיקות האימייל רק לבעל הפרופיל: לבן/בת הזוג השני השדה נעול, והאימייל בו הוא שלו
     if (trimmedPartnerEmail && !isPartner) {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(trimmedPartnerEmail)) {
@@ -135,7 +133,6 @@ function CoupleProfile({ userEmail, userId, serverUrl, styles, onLogout }) {
       return;
     }
 
-    // שמירה בשרת
     setSaving(true);
     try {
       const response = await fetch(`${serverUrl}/api/couple-profile`, {
@@ -153,7 +150,6 @@ function CoupleProfile({ userEmail, userId, serverUrl, styles, onLogout }) {
       });
       const data = await response.json().catch(() => ({}));
       if (response.ok) {
-        // טוענים מחדש, כדי לקבל גם את מצב הקישור של בן/בת הזוג
         await loadProfile();
         setMessage(data.message || 'פרופיל הזוג נשמר בהצלחה!');
         setIsError(false);
@@ -176,7 +172,6 @@ function CoupleProfile({ userEmail, userId, serverUrl, styles, onLogout }) {
     setTimeout(() => setCopiedInvite(false), 3000);
   };
 
-  // מסך טעינה
   if (loadingProfile) {
     return (
       <div style={styles.container}>
@@ -187,7 +182,6 @@ function CoupleProfile({ userEmail, userId, serverUrl, styles, onLogout }) {
       </div>
     );
   }
-
   return (
     <div style={styles.container}>
       <div style={{ ...styles.card, maxWidth: '470px' }}>
@@ -200,7 +194,6 @@ function CoupleProfile({ userEmail, userId, serverUrl, styles, onLogout }) {
             </h1>
             <p style={styles.subtitle}>הפרופיל שלכם מוכן! הנה פרטי האירוע:</p>
 
-            {/* שלושה מצבים: מקושר / ממתין להצטרפות / פרופיל אישי */}
             {savedProfile.partner2Linked ? (
               <div
                 style={{
@@ -276,6 +269,14 @@ function CoupleProfile({ userEmail, userId, serverUrl, styles, onLogout }) {
               }}
             >
               עריכת פרטי הפרופיל והשיתוף
+            </button>
+
+            <button
+              type="button"
+              style={{ ...styles.logoutButton, background: '#efeaf9', color: '#4c3882' }}
+              onClick={() => navigate('/couple-dashboard')}
+            >
+              חזרה לדף הבית שלי ←
             </button>
 
             <button
@@ -395,6 +396,14 @@ function CoupleProfile({ userEmail, userId, serverUrl, styles, onLogout }) {
                 {message}
               </div>
             )}
+
+            <button
+              type="button"
+              style={{ ...styles.logoutButton, background: '#efeaf9', color: '#4c3882' }}
+              onClick={() => navigate('/couple-dashboard')}
+            >
+              חזרה לדף הבית שלי ←
+            </button>
 
             <button
               type="button"
