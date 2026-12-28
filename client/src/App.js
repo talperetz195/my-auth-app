@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import AuthPage from './AuthPage';
 import CoupleProfile from './CoupleProfile';
+import CoupleDashboard from './CoupleDashboard';
 import ProtectedRoute from './ProtectedRoute';
 import SupplierApply from './SupplierApply';
 import AdminSuppliersPage from './AdminSuppliersPage';
@@ -36,7 +37,7 @@ function App() {
   const getHomeRedirect = () => {
     if (userRole === 'admin') return <Navigate to="/admin" replace />;
     if (userRole === 'supplier') return <Navigate to="/supplier-dashboard" replace />;
-    return <Navigate to="/couple-profile" replace />;
+    return <Navigate to="/couple-dashboard" replace />;
   };
 
   return (
@@ -57,7 +58,28 @@ function App() {
         }
       />
 
-      {/* נתיב מוגן לזוגות בלבד */}
+      {/* מסך הבית החדש לזוגות בלבד (משימה 364.1) */}
+      <Route
+        path="/couple-dashboard"
+        element={
+          <ProtectedRoute
+            user={loggedInUser}
+            userRole={userRole}
+            allowedRoles={['couple']}
+            styles={styles}
+          >
+            <CoupleDashboard
+              userEmail={loggedInUser}
+              userId={localStorage.getItem('weddhub_user_id') || ''}
+              serverUrl={SERVER_URL}
+              styles={styles}
+              onLogout={handleLogout}
+            />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* מסך יצירה ועריכת פרופיל זוג */}
       <Route
         path="/couple-profile"
         element={
