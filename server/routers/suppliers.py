@@ -1,6 +1,8 @@
+import re
+from datetime import date
 from typing import Literal
 import bcrypt
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from db import supabase
 from utils import validate_credentials
@@ -80,3 +82,57 @@ def register_supplier(data: SupplierRegistration):
 
     # 6. תשובה ללקוח
     return {"message": "הבקשה נשלחה וממתינה לאישור מנהל המערכת"}
+
+
+# ---------- חיפוש ספקים (230) ----------
+
+# הפרטים שמוצגים לזוגות (בלי user_id וסטטוס פנימי)
+PUBLIC_SUPPLIER_FIELDS = (
+    "id, business_name, contact_name, phone, categories, region, city, description, website"
+)
+
+# סטטוסים שבהם הספק לא פנוי בתאריך ('available' לא חוסם)
+UNAVAILABLE_STATUSES = ["booked", "blocked"]
+
+
+# --- נקודת קצה: רשימת ספקים מאושרים, עם סינון אופציונלי לפי תאריך ---
+@router.get("/api/suppliers")
+def list_suppliers(
+    date_param: str | None = Query(None, alias="date", description="תאריך האירוע בפורמט YYYY-MM-DD"),
+):
+    # 1. בדיקת התאריך (אם נשלח)
+    event_date = None
+    if date_param is not None:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_param):
+            raise HTTPException(status_code=400, detail="פורמט תאריך לא תקין. יש להשתמש בפורמט YYYY-MM-DD")
+        try:
+            event_date = date.fromisoformat(date_param)
+        except ValueError:  # למשל 2027-02-30
+            raise HTTPException(status_code=400, detail="התאריך שנשלח אינו תאריך קיים")
+        if event_date < date.today():
+            raise HTTPException(status_code=400, detail="לא ניתן לחפש ספקים לתאריך שכבר עבר")
+
+    # 2. כל הספקים המאושרים
+    suppliers = (
+        supabase.table("suppliers")
+        .select(PUBLIC_SUPPLIER_FIELDS)
+        .eq("status", "approved")
+        .order("business_name")
+        .execute()
+    ).data or []
+
+    # 3. בלי תאריך, מחזירים את כולם
+    if event_date is None:
+        return suppliers
+
+    # 4. עם תאריך, מוציאים ספקים שמשוריינים או חסומים באותו יום
+    busy_rows = (
+        supabase.table("supplier_availability")
+        .select("supplier_id")
+        .eq("event_date", event_date.isoformat())
+        .in_("status", UNAVAILABLE_STATUSES)
+        .execute()
+    ).data or []
+    busy_ids = {row["supplier_id"] for row in busy_rows}
+
+    return [s for s in suppliers if s["id"] not in busy_ids]
