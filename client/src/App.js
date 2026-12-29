@@ -6,6 +6,7 @@ import CoupleDashboard from './CoupleDashboard';
 import ProtectedRoute from './ProtectedRoute';
 import SupplierApply from './SupplierApply';
 import AdminSuppliersPage from './AdminSuppliersPage';
+import BrandLogo from './BrandLogo';
 
 const SERVER_URL = 'http://localhost:8000';
 
@@ -133,7 +134,7 @@ function App() {
           >
             <div style={styles.container}>
               <div style={styles.card}>
-                <div style={styles.brandBadge} translate="no">✨ WeddHub Suppliers</div>
+                <BrandLogo />
                 <h1 style={styles.title}>אזור אישי לספקים</h1>
                 <p style={styles.subtitle}>
                   מחובר כספק: <strong>{loggedInUser}</strong>

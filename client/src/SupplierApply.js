@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import BrandLogo from './BrandLogo';
+
 
 // התחומים והאזורים: הערכים באנגלית זהים לשרת ולמסד, התוויות בעברית למשתמש
 const CATEGORIES = [
@@ -135,7 +137,7 @@ function SupplierApply({ serverUrl, styles }) {
     return (
       <div style={styles.container}>
         <div style={styles.card}>
-          <div style={styles.brandBadge} translate="no">💍 WeddHub</div>
+          <BrandLogo/>
           <h1 style={styles.title}>הבקשה נשלחה</h1>
           <div style={{ ...styles.alertBox, ...successBox }}>{successMessage}</div>
           <Link to="/" style={styles.secondaryLink}>חזרה למסך הכניסה ←</Link>

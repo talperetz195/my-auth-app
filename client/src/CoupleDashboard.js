@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import BrandLogo from './BrandLogo';
 
 const SECTORS = [
   { value: 'haredi', label: 'חרדי' },
@@ -160,7 +161,7 @@ function CoupleDashboard({ userEmail, userId, serverUrl, styles, onLogout }) {
     <div style={dashStyles.pageWrapper}>
       <header style={dashStyles.navbar}>
         <div style={dashStyles.navRight}>
-          <span style={styles.brandBadge} translate="no">💍 WeddHub</span>
+          <BrandLogo size="small" />
           <span style={dashStyles.roleTag}>מרחב זוג מאורס</span>
         </div>
 
