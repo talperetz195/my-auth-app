@@ -2,7 +2,7 @@ import re
 from datetime import date
 from typing import Literal
 import bcrypt
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 from db import supabase
 from utils import validate_credentials
@@ -136,3 +136,73 @@ def list_suppliers(
     busy_ids = {row["supplier_id"] for row in busy_rows}
 
     return [s for s in suppliers if s["id"] not in busy_ids]
+
+
+# ---------- פרופיל ספק (232) ----------
+
+# תמונה אחת בגלריה
+class SupplierImage(BaseModel):
+    id: int
+    image_url: str
+    display_order: int
+
+
+# חבילה אחת של הספק
+class SupplierPackage(BaseModel):
+    id: int
+    name: str
+    description: str | None = None
+    price: float
+
+
+# הפרופיל המלא שמוחזר ללקוח
+class SupplierProfile(BaseModel):
+    id: int
+    business_name: str
+    contact_name: str
+    phone: str
+    categories: list[str]
+    region: str
+    city: str | None = None
+    description: str | None = None
+    website: str | None = None
+    rating: float | None = None
+    starting_price: float | None = None
+    images: list[SupplierImage]
+    packages: list[SupplierPackage]
+
+
+# --- נקודת קצה: פרופיל מלא של ספק מאושר ---
+@router.get("/api/suppliers/{supplier_id}", response_model=SupplierProfile)
+def get_supplier_profile(supplier_id: int = Path(ge=1, le=2147483647)):
+    # 1. שליפת הספק, רק אם הוא מאושר
+    rows = (
+        supabase.table("suppliers")
+        .select(PUBLIC_SUPPLIER_FIELDS + ", rating, starting_price")
+        .eq("id", supplier_id)
+        .eq("status", "approved")
+        .execute()
+    ).data
+    if not rows:
+        raise HTTPException(status_code=404, detail="הספק לא נמצא")
+
+    # 2. תמונות הגלריה, לפי סדר התצוגה
+    images = (
+        supabase.table("supplier_images")
+        .select("id, image_url, display_order")
+        .eq("supplier_id", supplier_id)
+        .order("display_order")
+        .execute()
+    ).data or []
+
+    # 3. החבילות, מהזולה ליקרה
+    packages = (
+        supabase.table("supplier_packages")
+        .select("id, name, description, price")
+        .eq("supplier_id", supplier_id)
+        .order("price")
+        .execute()
+    ).data or []
+
+    # 4. תשובה ללקוח
+    return {**rows[0], "images": images, "packages": packages}
