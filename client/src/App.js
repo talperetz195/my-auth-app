@@ -6,7 +6,7 @@ import CoupleDashboard from './CoupleDashboard';
 import ProtectedRoute from './ProtectedRoute';
 import SupplierApply from './SupplierApply';
 import AdminSuppliersPage from './AdminSuppliersPage';
-import BrandLogo from './BrandLogo';
+import SupplierDashboard from './SupplierDashboard';
 
 const SERVER_URL = 'http://localhost:8000';
 
@@ -132,18 +132,13 @@ function App() {
             allowedRoles={['supplier']}
             styles={styles}
           >
-            <div style={styles.container}>
-              <div style={styles.card}>
-                <BrandLogo />
-                <h1 style={styles.title}>אזור אישי לספקים</h1>
-                <p style={styles.subtitle}>
-                  מחובר כספק: <strong>{loggedInUser}</strong>
-                </p>
-                <button style={styles.logoutButton} onClick={handleLogout}>
-                  התנתקות מהמערכת
-                </button>
-              </div>
-            </div>
+            <SupplierDashboard
+              userEmail={loggedInUser}
+              userId={localStorage.getItem('weddhub_user_id') || ''}
+              serverUrl={SERVER_URL}
+              styles={styles}
+              onLogout={handleLogout}
+            />
           </ProtectedRoute>
         }
       />
