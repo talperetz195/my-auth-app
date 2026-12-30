@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import BrandLogo from './BrandLogo';
 
 const SECTORS = [
   { value: 'haredi', label: 'חרדי' },
@@ -9,6 +10,15 @@ const SECTORS = [
   { value: 'other', label: 'מעורב / אחר' },
 ];
 
+const REGIONS_MAP = {
+  north: 'צפון',
+  sharon: 'שרון',
+  center: 'מרכז',
+  jerusalem: 'ירושלים',
+  shfela: 'שפלה',
+  south: 'דרום',
+};
+
 const sectorLabel = (val) => SECTORS.find((s) => s.value === val)?.label || val || 'טרם נקבע';
 
 function CoupleDashboard({ userEmail, userId, serverUrl, styles, onLogout }) {
@@ -16,14 +26,52 @@ function CoupleDashboard({ userEmail, userId, serverUrl, styles, onLogout }) {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const todayStr = new Date().toISOString().split('T')[0];
+
   const [searchText, setSearchText] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedSector, setSelectedSector] = useState('all');
-  const [searchNotice, setSearchNotice] = useState('');
   const [selectedRegion, setSelectedRegion] = useState('all');
 
-    useEffect(() => {
+  const [suppliers, setSuppliers] = useState([]);
+  const [loadingSuppliers, setLoadingSuppliers] = useState(false);
+  const [suppliersError, setSuppliersError] = useState('');
+  const [activeFilterDate, setActiveFilterDate] = useState('');
+
+  const fetchSuppliers = useCallback(
+    async (dateParam = '') => {
+      setLoadingSuppliers(true);
+      setSuppliersError('');
+      try {
+        const url = dateParam
+          ? `${serverUrl}/api/suppliers?date=${encodeURIComponent(dateParam)}`
+          : `${serverUrl}/api/suppliers`;
+
+        const response = await fetch(url);
+        const data = await response.json().catch(() => ({}));
+
+        if (response.ok) {
+          const list = Array.isArray(data) ? data : data.suppliers || [];
+          setSuppliers(list);
+          setActiveFilterDate(dateParam);
+        } else {
+          setSuppliersError(
+            typeof data.detail === 'string' ? data.detail : 'אירעה שגיאה בטעינת הספקים'
+          );
+          setSuppliers([]);
+        }
+      } catch {
+        setSuppliersError('לא ניתן להתחבר לשרת כרגע');
+        setSuppliers([]);
+      } finally {
+        setLoadingSuppliers(false);
+      }
+    },
+    [serverUrl]
+  );
+
+  useEffect(() => {
     const fetchProfile = async () => {
       if (!userId) {
         setLoading(false);
@@ -36,15 +84,13 @@ function CoupleDashboard({ userEmail, userId, serverUrl, styles, onLogout }) {
         const data = await response.json().catch(() => ({}));
         if (response.ok) {
           if (!data.profile) {
-            // כניסה ראשונה ללא פרופיל -> מעבר אוטומטי לטופס המילוי
             navigate('/couple-profile', { replace: true });
             return;
           }
           setProfile(data.profile);
-          if (data.profile.wedding_date) setSelectedDate(data.profile.wedding_date);
           if (data.profile.sector) setSelectedSector(data.profile.sector);
         }
-       } catch {
+      } catch {
         // במקרה של שגיאת רשת מציג ערכי ברירת מחדל
       } finally {
         setLoading(false);
@@ -53,6 +99,10 @@ function CoupleDashboard({ userEmail, userId, serverUrl, styles, onLogout }) {
 
     fetchProfile();
   }, [serverUrl, userId, navigate]);
+
+  useEffect(() => {
+    fetchSuppliers('');
+  }, [fetchSuppliers]);
 
   const partner1 = profile?.partner1_name || 'זוג';
   const partner2 = profile?.partner2_name || 'מאורס';
@@ -76,16 +126,42 @@ function CoupleDashboard({ userEmail, userId, serverUrl, styles, onLogout }) {
 
   const handleQuickSearch = (e) => {
     e.preventDefault();
-    setSearchNotice(
-      `מחפש ספקים פנויים לתאריך ${selectedDate || 'שבחרתם'} בקטגוריה "${translateCategory(selectedCategory)}" (יחובר ל-API במשימה 230.3)`
-    );
+    if (selectedDate && selectedDate < todayStr) {
+      setSuppliersError('לא ניתן לבחור תאריך בעבר');
+      return;
+    }
+    fetchSuppliers(selectedDate);
   };
 
+  const handleClearFilter = () => {
+    setSelectedDate('');
+    setSearchText('');
+    setSelectedRegion('all');
+    setSelectedCategory('all');
+    setSelectedSector('all');
+    fetchSuppliers('');
+  };
+
+  const filteredSuppliers = suppliers.filter((sup) => {
+    if (selectedRegion !== 'all' && sup.region !== selectedRegion) return false;
+    if (selectedCategory !== 'all') {
+      const cats = Array.isArray(sup.categories) ? sup.categories : [];
+      if (!cats.includes(selectedCategory)) return false;
+    }
+    if (searchText.trim()) {
+      const q = searchText.trim().toLowerCase();
+      const nameMatch = (sup.business_name || '').toLowerCase().includes(q);
+      const cityMatch = (sup.city || '').toLowerCase().includes(q);
+      const descMatch = (sup.description || '').toLowerCase().includes(q);
+      if (!nameMatch && !cityMatch && !descMatch) return false;
+    }
+    return true;
+  });
   return (
     <div style={dashStyles.pageWrapper}>
       <header style={dashStyles.navbar}>
         <div style={dashStyles.navRight}>
-          <span style={styles.brandBadge} translate="no">💍 WeddHub</span>
+          <BrandLogo size="small" />
           <span style={dashStyles.roleTag}>מרחב זוג מאורס</span>
         </div>
 
@@ -181,16 +257,26 @@ function CoupleDashboard({ userEmail, userId, serverUrl, styles, onLogout }) {
             </span>
           </div>
         </section>
-
         <section style={dashStyles.sectionCard}>
           <div style={dashStyles.sectionHeader}>
             <h2 style={dashStyles.sectionTitle}>🔍 חיפוש ספקים זמינים לאירוע שלכם</h2>
             <p style={dashStyles.sectionDesc}>
-              סננו ספקים לפי תאריך פנוי, תחום שירות וסגנון אירוע
+              סננו ספקים לפי תאריך פנוי, תחום שירות ואזור בארץ
             </p>
           </div>
 
           <form style={dashStyles.filterGrid} onSubmit={handleQuickSearch}>
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>תאריך פנוי</label>
+              <input
+                style={styles.input}
+                type="date"
+                min={todayStr}
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+              />
+            </div>
+
             <div style={styles.fieldGroup}>
               <label style={styles.label}>חיפוש חופשי</label>
               <input
@@ -201,7 +287,7 @@ function CoupleDashboard({ userEmail, userId, serverUrl, styles, onLogout }) {
                 onChange={(e) => setSearchText(e.target.value)}
               />
             </div>
-            
+
             <div style={styles.fieldGroup}>
               <label style={styles.label}>אזור בארץ</label>
               <select
@@ -219,17 +305,6 @@ function CoupleDashboard({ userEmail, userId, serverUrl, styles, onLogout }) {
               </select>
             </div>
 
-
-            <div style={styles.fieldGroup}>
-              <label style={styles.label}>תאריך פנוי</label>
-              <input
-                style={styles.input}
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-              />
-            </div>
-
             <div style={styles.fieldGroup}>
               <label style={styles.label}>קטגוריית ספק</label>
               <select
@@ -245,7 +320,6 @@ function CoupleDashboard({ userEmail, userId, serverUrl, styles, onLogout }) {
                 <option value="hair">עיצוב שיער</option>
                 <option value="venue">אולם / גן אירועים</option>
                 <option value="bridal_dresses">שמלות כלה</option>
-                <option value="other">אחר</option>
               </select>
             </div>
 
@@ -265,26 +339,84 @@ function CoupleDashboard({ userEmail, userId, serverUrl, styles, onLogout }) {
               </select>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-              <button type="submit" style={{ ...styles.button, width: '100%', marginTop: 0 }}>
-                חפשו ספקים פנויים ←
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
+              <button
+                type="submit"
+                disabled={loadingSuppliers}
+                style={{ ...styles.button, flex: 1, marginTop: 0 }}
+              >
+                {loadingSuppliers ? 'מסנן...' : 'סינון'}
+              </button>
+              <button
+                type="button"
+                disabled={loadingSuppliers}
+                onClick={handleClearFilter}
+                style={{ ...styles.logoutButton, marginTop: 0, padding: '13px 14px' }}
+              >
+                ניקוי סינון
               </button>
             </div>
           </form>
 
-          {searchNotice && (
-            <div
-              style={{
-                ...styles.alertBox,
-                backgroundColor: '#f3effb',
-                color: '#5f469e',
-                borderColor: '#d5cbed',
-                marginTop: '14px',
-              }}
-            >
-              {searchNotice}
-            </div>
-          )}
+          <div style={{ marginTop: '20px' }}>
+            {loadingSuppliers ? (
+              <div style={dashStyles.stateBox}>⏳ טוען ספקים זמינים מהשרת...</div>
+            ) : suppliersError ? (
+              <div
+                style={{
+                  ...styles.alertBox,
+                  backgroundColor: '#fef2f2',
+                  color: '#b91c1c',
+                  borderColor: '#fecaca',
+                }}
+              >
+                {suppliersError}
+              </div>
+            ) : filteredSuppliers.length === 0 ? (
+              <div style={dashStyles.stateBox}>אין ספקים פנויים בתאריך שנבחר</div>
+            ) : (
+              <div>
+                <p style={dashStyles.resultsCount}>
+                  מציג <strong>{filteredSuppliers.length}</strong> ספקים מאושרים
+                  {activeFilterDate ? ` הפנויים בתאריך ${activeFilterDate}` : ''}:
+                </p>
+
+                <div style={dashStyles.suppliersGrid}>
+                  {filteredSuppliers.map((sup) => (
+                    <div key={sup.id} style={dashStyles.supplierCard}>
+                      <div style={dashStyles.supplierTop}>
+                        <h3 style={dashStyles.supplierName}>{sup.business_name}</h3>
+                        <span style={dashStyles.regionBadge}>
+                          📍 {REGIONS_MAP[sup.region] || sup.region}
+                          {sup.city ? ` • ${sup.city}` : ''}
+                        </span>
+                      </div>
+
+                      <div style={dashStyles.catsRow}>
+                        {(Array.isArray(sup.categories) ? sup.categories : []).map((cat, idx) => (
+                          <span key={idx} style={dashStyles.catChip}>
+                            {translateCategory(cat)}
+                          </span>
+                        ))}
+                      </div>
+
+                      {sup.description && (
+                        <p style={dashStyles.supplierDesc}>{sup.description}</p>
+                      )}
+
+                      <button
+                        type="button"
+                        style={{ ...styles.logoutButton, width: '100%', marginTop: 'auto' }}
+                        onClick={() => navigate('/supplier/' + sup.id)}
+                      >
+                        צפייה בפרופיל הספק ←
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </section>
 
         <section style={dashStyles.cardsGrid}>
@@ -319,7 +451,6 @@ function CoupleDashboard({ userEmail, userId, serverUrl, styles, onLogout }) {
     </div>
   );
 }
-
 function translateCategory(val) {
   const map = {
     all: 'כל הקטגוריות',
@@ -521,6 +652,76 @@ const dashStyles = {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
     gap: '12px',
+  },
+  stateBox: {
+    backgroundColor: '#faf8fe',
+    border: '1px dashed #d5cbed',
+    borderRadius: '12px',
+    padding: '22px',
+    textAlign: 'center',
+    color: '#5f469e',
+    fontSize: '14.5px',
+    fontWeight: '600',
+  },
+  resultsCount: {
+    fontSize: '14px',
+    color: '#6b647d',
+    margin: '0 0 14px 0',
+  },
+  suppliersGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+    gap: '16px',
+  },
+  supplierCard: {
+    backgroundColor: '#faf8fe',
+    border: '1px solid #e2daf5',
+    borderRadius: '16px',
+    padding: '18px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px',
+  },
+  supplierTop: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: '8px',
+  },
+  supplierName: {
+    margin: 0,
+    fontSize: '17px',
+    fontWeight: '700',
+    color: '#2c2247',
+  },
+  regionBadge: {
+    fontSize: '12px',
+    color: '#5f469e',
+    backgroundColor: '#efeaf9',
+    padding: '4px 8px',
+    borderRadius: '8px',
+    fontWeight: '600',
+    whiteSpace: 'nowrap',
+  },
+  catsRow: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '6px',
+  },
+  catChip: {
+    fontSize: '12px',
+    backgroundColor: '#ffffff',
+    border: '1px solid #d5cbed',
+    color: '#4c3882',
+    padding: '3px 9px',
+    borderRadius: '999px',
+    fontWeight: '600',
+  },
+  supplierDesc: {
+    margin: 0,
+    fontSize: '13.5px',
+    color: '#6b647d',
+    lineHeight: '1.4',
   },
   cardsGrid: {
     display: 'grid',

@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import BrandLogo from './BrandLogo';
+
 
 const SECTORS = [
   { value: 'haredi', label: 'חרדי' },
@@ -176,7 +178,7 @@ function CoupleProfile({ userEmail, userId, serverUrl, styles, onLogout }) {
     return (
       <div style={styles.container}>
         <div style={{ ...styles.card, maxWidth: '470px' }}>
-          <div style={styles.brandBadge} translate="no">💍 WeddHub</div>
+          <BrandLogo/>
           <p style={styles.subtitle}>טוען את הפרופיל...</p>
         </div>
       </div>
@@ -185,7 +187,7 @@ function CoupleProfile({ userEmail, userId, serverUrl, styles, onLogout }) {
   return (
     <div style={styles.container}>
       <div style={{ ...styles.card, maxWidth: '470px' }}>
-        <div style={styles.brandBadge} translate="no">💍 WeddHub</div>
+        <BrandLogo/>
 
         {savedProfile ? (
           <div style={profileStyles.summaryWrapper}>

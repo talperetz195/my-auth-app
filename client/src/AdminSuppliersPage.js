@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import BrandLogo from './BrandLogo';
 
 function formatCategories(supplier) {
   if (Array.isArray(supplier.categories) && supplier.categories.length > 0) {
@@ -33,7 +34,6 @@ function AdminSuppliersPage({
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
 
-  // סטייט לחלונית סיבת הדחייה
   const [rejectTarget, setRejectTarget] = useState(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [modalError, setModalError] = useState('');
@@ -181,9 +181,7 @@ function AdminSuppliersPage({
     <div style={styles.container} dir="rtl">
       <div style={{ ...styles.card, maxWidth: '980px' }}>
         <div style={localStyles.topBar}>
-          <div style={styles.brandBadge} translate="no">
-            👑 WeddHub Admin
-          </div>
+          <BrandLogo size="small" />
           <button
             type="button"
             onClick={loadPendingSuppliers}
@@ -225,7 +223,6 @@ function AdminSuppliersPage({
             אין כרגע בקשות ספקים ממתינות לאישור.
           </div>
         )}
-
         {!loading && !isError && suppliers.length > 0 && (
           <div style={localStyles.tableWrap}>
             <table style={localStyles.table}>
