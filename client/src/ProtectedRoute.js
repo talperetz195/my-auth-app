@@ -1,5 +1,6 @@
 import React from 'react';
 import { Navigate, Link } from 'react-router-dom';
+import BrandLogo from './BrandLogo';
 
 function ProtectedRoute({ user, userRole, allowedRoles, styles, children }) {
   // 1. אם המשתמש לא מחובר בכלל -> החזרה למסך ההתחברות
@@ -12,6 +13,7 @@ function ProtectedRoute({ user, userRole, allowedRoles, styles, children }) {
     return (
       <div style={styles.container}>
         <div style={styles.card}>
+          <BrandLogo size="small" />
           <div style={forbiddenStyles.badge}>⛔ שגיאה 403 • אין הרשאה</div>
           <h1 style={styles.title}>הגישה לעמוד זה חסומה</h1>
           <p style={styles.subtitle}>
