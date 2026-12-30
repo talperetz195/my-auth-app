@@ -149,7 +149,7 @@ function SupplierApply({ serverUrl, styles }) {
   return (
     <div style={styles.container}>
       <div style={{ ...styles.card, maxWidth: '470px' }}>
-        <div style={styles.brandBadge} translate="no">💍 WeddHub</div>
+       <BrandLogo size="small" />
         <h1 style={styles.title}>הגשת בקשת ספק</h1>
         <p style={styles.subtitle}>מלאו את הפרטים, והבקשה תועבר לאישור מנהל המערכת</p>
 
