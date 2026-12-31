@@ -2,7 +2,7 @@ import re
 from datetime import date
 from typing import Literal
 import bcrypt
-from fastapi import APIRouter, HTTPException, Path, Query
+from fastapi import APIRouter, Header, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 from db import supabase
 from utils import validate_credentials
@@ -136,6 +136,56 @@ def list_suppliers(
     busy_ids = {row["supplier_id"] for row in busy_rows}
 
     return [s for s in suppliers if s["id"] not in busy_ids]
+
+
+# ---------- דף הבית של הספק המחובר (364.3) ----------
+
+# כמה תאריכים תפוסים קרובים להחזיר
+UPCOMING_LIMIT = 5
+
+
+# זיהוי הספק המחובר: משתמש עם role ספק, שיש לו שורה בטבלת suppliers והוא מאושר.
+# כל הזיהוי במקום אחד, כדי שהמעבר העתידי לטוקן (JWT) יהיה שינוי בפונקציה הזו בלבד.
+def get_approved_supplier(user_id: int):
+    users = supabase.table("users").select("id, role").eq("id", user_id).execute().data
+    if not users or users[0].get("role") != "supplier":
+        raise HTTPException(status_code=403, detail="אין הרשאה לאזור הספקים")
+
+    rows = (
+        supabase.table("suppliers")
+        .select(PUBLIC_SUPPLIER_FIELDS + ", status")
+        .eq("user_id", user_id)
+        .execute()
+    ).data
+    if not rows:
+        raise HTTPException(status_code=404, detail="לא נמצא פרופיל ספק לחשבון זה")
+
+    supplier = rows[0]
+    if supplier.get("status") != "approved":
+        raise HTTPException(status_code=403, detail="פרופיל הספק עדיין לא אושר")
+
+    supplier.pop("status", None)  # הסטטוס הוא מידע פנימי
+    return supplier
+
+
+# --- נקודת קצה: פרטי הספק המחובר ותאריכים תפוסים קרובים ---
+# חייבת להופיע לפני /api/suppliers/{supplier_id}, אחרת "me" ייקרא כמספר
+@router.get("/api/suppliers/me")
+def get_my_supplier(x_user_id: int = Header(..., alias="x-user-id")):
+    supplier = get_approved_supplier(x_user_id)
+
+    upcoming = (
+        supabase.table("supplier_availability")
+        .select("event_date, status")
+        .eq("supplier_id", supplier["id"])
+        .gte("event_date", date.today().isoformat())
+        .in_("status", UNAVAILABLE_STATUSES)
+        .order("event_date")
+        .limit(UPCOMING_LIMIT)
+        .execute()
+    ).data or []
+
+    return {**supplier, "upcoming_unavailable": upcoming}
 
 
 # ---------- פרופיל ספק (232) ----------
