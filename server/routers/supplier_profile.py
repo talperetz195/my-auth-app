@@ -13,7 +13,7 @@ MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024  # 5MB
 
 # --- מודלים לוולידציה (Pydantic) ---
 class SupplierMeUpdate(BaseModel):
-    description: str | None = Field(None, max_length=1000)
+    description: str | None = Field(None, max_length=300)
     starting_price: float | None = Field(None, gt=0)
 
 
@@ -127,7 +127,7 @@ def update_supplier_package(
     if pkg["supplier_id"] != supplier["id"]:
         raise HTTPException(status_code=403, detail="אין הרשאה לערוך חבילה של ספק אחר")
 
-    update_fields = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    update_fields = {}
     if data.name is not None:
         clean_name = data.name.strip()
         if not clean_name:
@@ -137,6 +137,9 @@ def update_supplier_package(
         update_fields["description"] = data.description.strip() or None
     if data.price is not None:
         update_fields["price"] = data.price
+
+    if not update_fields:
+        raise HTTPException(status_code=400, detail="לא נשלחו שדות לעדכון")
 
     res = (
         supabase.table("supplier_packages")
