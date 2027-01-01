@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from routers import admin_suppliers, auth, couple_profile, suppliers
+from routers import admin_suppliers, auth, couple_profile, suppliers, supplier_profile
 from db import supabase
 
 # יצירת אפליקציית FastAPI
@@ -20,7 +20,7 @@ app.include_router(auth.router)
 app.include_router(suppliers.router)
 app.include_router(admin_suppliers.router)
 app.include_router(couple_profile.router)
-
+app.include_router(supplier_profile.router)
 
 # נקודת קצה לבדיקה שהשרת עובד
 @app.get("/api/health")
