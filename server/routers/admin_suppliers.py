@@ -87,3 +87,22 @@ def decide_supplier(
         "status": payload.decision,
         "user_role_updated": user_role_updated,
     }
+    
+
+# --- נתוני מסך הבית של המנהל (364.2) ---
+@router.get("/overview")
+def get_admin_overview(
+    _admin_id: int = Depends(verify_admin),
+    supabase: Any = Depends(get_supabase_client),
+) -> dict[str, Any]:
+    # 1. ספקים ממתינים ומאושרים
+    pending = supabase.table("suppliers").select("*").eq("status", "pending").execute().data or []
+    approved = supabase.table("suppliers").select("*").eq("status", "approved").execute().data or []
+
+    # 2. ספירת זוגות: שני בני זוג שמחוברים לאותו פרופיל נספרים כזוג אחד
+    couple_users = supabase.table("users").select("id").eq("role", "couple").execute().data or []
+    profiles = supabase.table("couple_profiles").select("partner2_user_id").execute().data or []
+    linked_partner_ids = {p["partner2_user_id"] for p in profiles}
+    couples_count = sum(1 for user in couple_users if user["id"] not in linked_partner_ids)
+
+    return {"pending": pending, "approved": approved, "couples_count": couples_count}

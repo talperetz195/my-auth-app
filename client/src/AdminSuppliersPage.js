@@ -1,36 +1,40 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import BrandLogo from './BrandLogo';
 
-function formatCategories(supplier) {
-  if (Array.isArray(supplier.categories) && supplier.categories.length > 0) {
-    return supplier.categories.join(', ');
-  }
-  if (typeof supplier.categories === 'string' && supplier.categories.trim()) {
-    return supplier.categories;
-  }
-  return supplier.category || '—';
-}
+// תרגום תחומים ואזורים לעברית
+const CATEGORY_LABELS = {
+  photography: 'צילום',
+  dj: 'DJ ומוזיקה',
+  design: 'עיצוב אירועים',
+  makeup: 'איפור',
+  hair: 'עיצוב שיער',
+  venue: 'אולם / גן אירועים',
+  bride_guidance: 'הדרכת כלות',
+  groom_guidance: 'הדרכת חתנים',
+  bridal_dresses: 'סטודיו לשמלות כלה',
+};
 
-function formatContact(supplier) {
-  const contactParts = [
-    supplier.contact_name,
-    supplier.phone,
-    supplier.email || supplier.contact_email,
-  ].filter(Boolean);
+const REGION_LABELS = {
+  north: 'צפון',
+  sharon: 'שרון',
+  center: 'מרכז',
+  jerusalem: 'ירושלים',
+  shfela: 'שפלה',
+  south: 'דרום',
+};
 
-  return contactParts.length > 0 ? contactParts.join(' · ') : '—';
-}
+// תחום שלא ברשימה הוא טקסט חופשי שהספק כתב תחת "אחר"
+const categoryLabel = (cat) => CATEGORY_LABELS[cat] || `אחר: ${cat}`;
 
-function AdminSuppliersPage({
-  serverUrl = 'http://localhost:8000',
-  adminEmail = '',
-  adminUserId = '',
-  styles = {},
-  onLogout,
-}) {
-  const [suppliers, setSuppliers] = useState([]);
+function AdminSuppliersPage({ serverUrl, adminEmail, adminUserId, styles, onLogout }) {
+  const [pending, setPending] = useState([]);
+  const [approved, setApproved] = useState([]);
+  const [couplesCount, setCouplesCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [busySupplierId, setBusySupplierId] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [activeTab, setActiveTab] = useState('pending');
+
+  const [busyId, setBusyId] = useState(null);
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
 
@@ -38,426 +42,508 @@ function AdminSuppliersPage({
   const [rejectionReason, setRejectionReason] = useState('');
   const [modalError, setModalError] = useState('');
 
-  const loadPendingSuppliers = async () => {
+  const isBusy = busyId !== null;
+
+  // טעינת כל נתוני המסך בבקשה אחת
+  const loadDashboard = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     setMessage('');
-    setIsError(false);
-
+    if (!adminUserId) {
+      setLoadError('יש להתנתק ולהתחבר מחדש');
+      setLoading(false);
+      return;
+    }
     try {
-      const headers = {};
-      if (adminUserId) {
-        headers['x-user-id'] = String(adminUserId);
-      }
-
-      const response = await fetch(`${serverUrl}/api/admin/suppliers/pending`, {
-        headers,
+      const response = await fetch(`${serverUrl}/api/admin/suppliers/overview`, {
+        headers: { 'x-user-id': String(adminUserId) },
       });
       const data = await response.json().catch(() => ({}));
-
       if (response.ok) {
-        setSuppliers(Array.isArray(data.suppliers) ? data.suppliers : []);
+        setPending(data.pending || []);
+        setApproved(data.approved || []);
+        setCouplesCount(data.couples_count || 0);
       } else {
-        setMessage(data.detail || 'אירעה שגיאה בטעינת בקשות הספקים');
-        setIsError(true);
+        setLoadError(typeof data.detail === 'string' ? data.detail : 'אירעה שגיאה בטעינת הנתונים');
       }
-    } catch (err) {
-      setMessage('לא ניתן להתחבר לשרת');
-      setIsError(true);
+    } catch {
+      setLoadError('לא ניתן להתחבר לשרת כרגע');
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    loadPendingSuppliers();
   }, [serverUrl, adminUserId]);
 
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
   const openRejectModal = (supplier) => {
-    setModalError('');
-    setRejectionReason('');
     setRejectTarget(supplier);
-  };
-
-  const closeRejectModal = () => {
-    const targetId = rejectTarget?.id ?? rejectTarget?.supplier_id;
-    if (targetId !== undefined && busySupplierId === targetId) {
-      return;
-    }
-    setRejectTarget(null);
     setRejectionReason('');
     setModalError('');
   };
 
-  const handleDecision = async (supplier, decision, reason = null) => {
-    const supplierId = supplier.id ?? supplier.supplier_id;
-    if (supplierId === undefined || supplierId === null) {
-      setMessage('חסר מזהה ספק לעדכון');
-      setIsError(true);
-      return;
-    }
-
-    if (!adminUserId) {
-      setMessage('חסר מזהה מנהל (x-user-id) לביצוע הפעולה');
-      setIsError(true);
-      return;
-    }
-
-    setBusySupplierId(supplierId);
-    setMessage('');
-    setIsError(false);
-    setModalError('');
-
-    try {
-      const body = { decision };
+  // אישור או דחייה של ספק
+  const sendDecision = async (supplier, decision, reason = null) => {
+    // שגיאת דחייה מוצגת בתוך החלון, שגיאת אישור מוצגת במסך
+    const showError = (text) => {
       if (decision === 'rejected') {
-        body.rejection_reason = (reason || '').trim() || null;
+        setModalError(text);
+      } else {
+        setMessage(text);
+        setIsError(true);
       }
+    };
 
-      const response = await fetch(
-        `${serverUrl}/api/admin/suppliers/${supplierId}/decision`,
-        {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-user-id': String(adminUserId),
-          },
-          body: JSON.stringify(body),
-        }
-      );
-
+    setBusyId(supplier.id);
+    setMessage('');
+    setModalError('');
+    try {
+      const response = await fetch(`${serverUrl}/api/admin/suppliers/${supplier.id}/decision`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': String(adminUserId),
+        },
+        body: JSON.stringify({ decision, rejection_reason: reason }),
+      });
       const data = await response.json().catch(() => ({}));
-
       if (!response.ok) {
-        const errText = data.detail || 'עדכון הסטטוס נכשל';
-        if (decision === 'rejected' && rejectTarget) {
-          setModalError(errText);
-        } else {
-          setMessage(errText);
-          setIsError(true);
-        }
+        showError(typeof data.detail === 'string' ? data.detail : 'עדכון הסטטוס נכשל');
         return;
       }
 
-      setSuppliers((prev) =>
-        prev.filter((item) => (item.id ?? item.supplier_id) !== supplierId)
-      );
-
-      const businessName = supplier.business_name || supplier.name || `#${supplierId}`;
+      // עדכון הרשימות והמספרים בלי לטעון מחדש
+      setPending((prev) => prev.filter((item) => item.id !== supplier.id));
+      if (decision === 'approved') {
+        setApproved((prev) => [...prev, { ...supplier, status: 'approved' }]);
+      }
       setMessage(
         decision === 'approved'
-          ? `הספק "${businessName}" אושר והרשאתו עודכנה.`
-          : `בקשת הספק "${businessName}" נדחתה.`
+          ? `הספק "${supplier.business_name}" אושר ומופיע בקטלוג.`
+          : `בקשת הספק "${supplier.business_name}" נדחתה.`
       );
       setIsError(false);
       setRejectTarget(null);
-      setRejectionReason('');
-    } catch (err) {
-      const errText = 'לא ניתן להתחבר לשרת לעדכון הסטטוס';
-      if (decision === 'rejected' && rejectTarget) {
-        setModalError(errText);
-      } else {
-        setMessage(errText);
-        setIsError(true);
-      }
+    } catch {
+      showError('לא ניתן להתחבר לשרת כרגע');
     } finally {
-      setBusySupplierId(null);
+      setBusyId(null);
     }
   };
 
   const handleConfirmReject = (e) => {
     e.preventDefault();
-    if (!rejectTarget) return;
-
-    const trimmed = rejectionReason.trim();
-    if (!trimmed) {
-      setModalError('נא להזין סיבת דחייה לפני האישור.');
+    const reason = rejectionReason.trim();
+    if (!reason) {
+      setModalError('נא להזין סיבת דחייה');
       return;
     }
-
-    handleDecision(rejectTarget, 'rejected', trimmed);
+    sendDecision(rejectTarget, 'rejected', reason);
   };
 
+  const stats = [
+    { icon: '⏳', label: 'בקשות ספקים ממתינות', value: pending.length, warn: pending.length > 0 },
+    { icon: '✅', label: 'ספקים מאושרים בקטלוג', value: approved.length },
+    { icon: '💍', label: 'זוגות רשומים במערכת', value: couplesCount },
+  ];
+
+  const tabs = [
+    { key: 'pending', label: 'בקשות ספקים לאישור', count: pending.length },
+    { key: 'approved', label: 'כל הספקים המאושרים', count: approved.length },
+  ];
+
+  const visibleSuppliers = activeTab === 'pending' ? pending : approved;
+
   return (
-    <div style={styles.container} dir="rtl">
-      <div style={{ ...styles.card, maxWidth: '980px' }}>
-        <div style={localStyles.topBar}>
+    <div style={s.pageWrapper}>
+      {/* פוקוס מקלדת גלוי (אי אפשר להגדיר :focus-visible ב-inline style) */}
+      <style>{`.ad-focus:focus-visible { outline: 3px solid #775BBE; outline-offset: 2px; }`}</style>
+
+      <header style={s.navbar}>
+        <div style={s.navRight}>
           <BrandLogo size="small" />
-          <button
-            type="button"
-            onClick={loadPendingSuppliers}
-            disabled={loading || busySupplierId !== null}
-            style={{
-              ...styles.logoutButton,
-              marginTop: 0,
-              opacity: loading || busySupplierId !== null ? 0.7 : 1,
-              cursor:
-                loading || busySupplierId !== null ? 'not-allowed' : 'pointer',
-            }}
-          >
-            {loading ? 'טוען...' : 'רענון רשימה'}
-          </button>
+          <span style={s.roleTag}>מרחב מנהל</span>
         </div>
 
-        <h1 style={styles.title}>בקשות ספקים ממתינות לאישור</h1>
-        <p style={styles.subtitle}>
-          מחובר כמנהל: <strong>{adminEmail || 'מנהל מערכת'}</strong>
-          {' · '}
-          ממתינות: <strong>{loading ? '...' : suppliers.length}</strong>
-        </p>
+        <nav style={s.navLinks} aria-label="ניווט ראשי">
+          <span style={{ ...s.navItem, ...s.navItemActive }} aria-current="page">דף הבית</span>
+        </nav>
 
-        {message && (
-          <div
-            style={{
-              ...styles.alertBox,
-              backgroundColor: isError ? '#fef2f2' : '#f0fdf4',
-              color: isError ? '#b91c1c' : '#15803d',
-              borderColor: isError ? '#fecaca' : '#bbf7d0',
-            }}
-          >
-            {message}
+        <div style={s.navLeft}>
+          <span style={s.userEmailText} dir="ltr">{adminEmail}</span>
+          <button type="button" className="ad-focus" style={s.secondaryBtn} onClick={onLogout}>
+            התנתקות
+          </button>
+        </div>
+      </header>
+
+      <main style={s.mainContent}>
+        {/* 1. כרטיס פתיחה */}
+        <section style={s.heroCard}>
+          <div>
+            <h1 style={s.heroTitle}>שלום, מנהל המערכת ✨</h1>
+            <p style={s.heroSubtitle}>כאן אפשר לאשר ספקים חדשים ולעקוב אחרי הנעשה ב-WeddHub.</p>
           </div>
-        )}
-
-        {!loading && !isError && suppliers.length === 0 && (
-          <div style={localStyles.emptyBox}>
-            אין כרגע בקשות ספקים ממתינות לאישור.
-          </div>
-        )}
-        {!loading && !isError && suppliers.length > 0 && (
-          <div style={localStyles.tableWrap}>
-            <table style={localStyles.table}>
-              <thead>
-                <tr>
-                  <th style={localStyles.th}>מזהה</th>
-                  <th style={localStyles.th}>שם עסק</th>
-                  <th style={localStyles.th}>קטגוריות</th>
-                  <th style={localStyles.th}>יצירת קשר</th>
-                  <th style={localStyles.th}>סטטוס</th>
-                  <th style={localStyles.th}>פעולות</th>
-                </tr>
-              </thead>
-              <tbody>
-                {suppliers.map((supplier, index) => {
-                  const supplierId = supplier.id ?? supplier.supplier_id;
-                  const isBusy =
-                    supplierId !== undefined &&
-                    supplierId !== null &&
-                    busySupplierId === supplierId;
-
-                  return (
-                    <tr key={supplierId ?? index}>
-                      <td style={localStyles.td}>{supplierId ?? '—'}</td>
-                      <td style={localStyles.td}>
-                        {supplier.business_name || supplier.name || '—'}
-                      </td>
-                      <td style={localStyles.td}>{formatCategories(supplier)}</td>
-                      <td style={localStyles.td}>{formatContact(supplier)}</td>
-                      <td style={localStyles.td}>
-                        <span style={localStyles.statusPill}>
-                          {supplier.status || 'pending'}
-                        </span>
-                      </td>
-                      <td style={localStyles.td}>
-                        <div style={localStyles.actionsWrap}>
-                          <button
-                            type="button"
-                            disabled={isBusy || busySupplierId !== null}
-                            onClick={() => handleDecision(supplier, 'approved')}
-                            style={{
-                              ...localStyles.approveBtn,
-                              opacity:
-                                isBusy || busySupplierId !== null ? 0.65 : 1,
-                              cursor:
-                                isBusy || busySupplierId !== null
-                                  ? 'not-allowed'
-                                  : 'pointer',
-                            }}
-                          >
-                            {isBusy ? 'מעדכן...' : 'אישור'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isBusy || busySupplierId !== null}
-                            onClick={() => openRejectModal(supplier)}
-                            style={{
-                              ...localStyles.rejectBtn,
-                              opacity:
-                                isBusy || busySupplierId !== null ? 0.65 : 1,
-                              cursor:
-                                isBusy || busySupplierId !== null
-                                  ? 'not-allowed'
-                                  : 'pointer',
-                            }}
-                          >
-                            דחייה
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {onLogout && (
           <button
             type="button"
-            style={styles.logoutButton}
-            onClick={onLogout}
+            className="ad-focus"
+            style={{ ...s.secondaryBtn, opacity: loading || isBusy ? 0.6 : 1 }}
+            onClick={loadDashboard}
+            disabled={loading || isBusy}
           >
-            התנתקות מהמערכת
+            {loading ? 'טוען...' : '🔄 רענון נתונים'}
           </button>
-        )}
-      </div>
+        </section>
 
-      {rejectTarget && (
-        <div style={localStyles.modalBackdrop} role="dialog" aria-modal="true">
-          <div style={localStyles.modalCard}>
-            <h2 style={localStyles.modalTitle}>דחיית בקשת ספק</h2>
-            <p style={localStyles.modalSubtitle}>
-              ספק:{' '}
-              <strong>
-                {rejectTarget.business_name ||
-                  rejectTarget.name ||
-                  `#${rejectTarget.id ?? rejectTarget.supplier_id}`}
-              </strong>
-            </p>
+        {loading ? (
+          <div style={s.stateBox} role="status">⏳ טוען את נתוני המערכת...</div>
+        ) : loadError ? (
+          <div style={s.errorCard} role="alert">
+            <p style={s.errorText}>{loadError}</p>
+            <button type="button" className="ad-focus" style={s.primaryBtn(styles)} onClick={loadDashboard}>
+              ניסיון חוזר
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* 2. קוביות נתונים */}
+            <section style={s.statsGrid} aria-label="נתוני המערכת">
+              {stats.map((stat) => (
+                <div key={stat.label} style={s.statCard}>
+                  <div style={s.statTop}>
+                    <span style={s.statIcon} aria-hidden="true">{stat.icon}</span>
+                    {stat.warn && <span style={s.warnTag}>דורש טיפול</span>}
+                  </div>
+                  <div style={s.statValue}>{stat.value}</div>
+                  <div style={s.statLabel}>{stat.label}</div>
+                </div>
+              ))}
+            </section>
 
-            <form onSubmit={handleConfirmReject}>
-              <label
-                htmlFor="rejection-reason-input"
-                style={localStyles.modalLabel}
-              >
-                סיבת הדחייה
-              </label>
-              <textarea
-                id="rejection-reason-input"
-                rows={4}
-                value={rejectionReason}
-                onChange={(e) => {
-                  setRejectionReason(e.target.value);
-                  if (modalError) setModalError('');
-                }}
-                placeholder="לדוגמה: חסרים מסמכי רישוי או פרטי יצירת קשר אינם מלאים..."
-                style={localStyles.textarea}
-                disabled={busySupplierId !== null}
-              />
+            {/* 3. לשוניות ורשימת ספקים */}
+            <section style={s.sectionCard}>
+              <div style={s.tabsRow}>
+                {tabs.map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    className="ad-focus"
+                    aria-pressed={activeTab === tab.key}
+                    style={{ ...s.tab, ...(activeTab === tab.key ? s.tabActive : {}) }}
+                    onClick={() => setActiveTab(tab.key)}
+                  >
+                    {tab.label} ({tab.count})
+                  </button>
+                ))}
+              </div>
 
-              {modalError && (
-                <div style={localStyles.modalError}>{modalError}</div>
+              {message && (
+                <div style={isError ? s.messageError : s.messageSuccess} role={isError ? 'alert' : 'status'}>
+                  {message}
+                </div>
               )}
 
-              <div style={localStyles.modalActions}>
-                <button
-                  type="button"
-                  onClick={closeRejectModal}
-                  disabled={busySupplierId !== null}
-                  style={localStyles.cancelBtn}
-                >
-                  ביטול
-                </button>
-                <button
-                  type="submit"
-                  disabled={busySupplierId !== null}
-                  style={{
-                    ...localStyles.rejectBtn,
-                    opacity: busySupplierId !== null ? 0.65 : 1,
-                    cursor:
-                      busySupplierId !== null ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  {busySupplierId !== null ? 'שולח...' : 'אישור דחייה'}
-                </button>
-              </div>
-            </form>
-          </div>
+              {visibleSuppliers.length === 0 ? (
+                <div style={s.stateBox}>
+                  {activeTab === 'pending'
+                    ? 'אין כרגע בקשות שממתינות לאישור 🎉'
+                    : 'אין עדיין ספקים מאושרים בקטלוג'}
+                </div>
+              ) : (
+                <div style={s.suppliersGrid}>
+                  {visibleSuppliers.map((supplier) => {
+                    const location = [REGION_LABELS[supplier.region] || supplier.region, supplier.city]
+                      .filter(Boolean)
+                      .join(' • ');
+                    return (
+                      <article key={supplier.id} style={s.supplierCard}>
+                        <div style={s.supplierTop}>
+                          <h3 style={s.supplierName}>{supplier.business_name}</h3>
+                          <span style={activeTab === 'pending' ? s.warnTag : s.approvedTag}>
+                            {activeTab === 'pending' ? 'ממתין' : '✔ מאושר'}
+                          </span>
+                        </div>
+
+                        <div style={s.chipsRow}>
+                          {(supplier.categories || []).map((cat) => (
+                            <span key={cat} style={s.catChip}>{categoryLabel(cat)}</span>
+                          ))}
+                        </div>
+
+                        <div style={s.details}>
+                          <span>👤 {supplier.contact_name}</span>
+                          <span>📞 <span dir="ltr">{supplier.phone}</span></span>
+                          {location && <span>📍 {location}</span>}
+                          {supplier.website && (
+                            <span>🌐 <span dir="ltr">{supplier.website}</span></span>
+                          )}
+                        </div>
+
+                        {supplier.description && <p style={s.supplierDesc}>{supplier.description}</p>}
+
+                        {activeTab === 'pending' && (
+                          <div style={s.actionsRow}>
+                            <button
+                              type="button"
+                              className="ad-focus"
+                              style={{ ...s.primaryBtn(styles), flex: 1, opacity: isBusy ? 0.6 : 1 }}
+                              disabled={isBusy}
+                              onClick={() => sendDecision(supplier, 'approved')}
+                            >
+                              {busyId === supplier.id ? 'מעדכן...' : 'אישור'}
+                            </button>
+                            <button
+                              type="button"
+                              className="ad-focus"
+                              style={{ ...s.rejectBtn, flex: 1, opacity: isBusy ? 0.6 : 1 }}
+                              disabled={isBusy}
+                              onClick={() => openRejectModal(supplier)}
+                            >
+                              דחייה
+                            </button>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+
+      {/* חלון סיבת דחייה */}
+      {rejectTarget && (
+        <div style={s.modalBackdrop} role="dialog" aria-modal="true" aria-labelledby="reject-title">
+          <form style={s.modalCard} onSubmit={handleConfirmReject}>
+            <h2 id="reject-title" style={s.modalTitle}>דחיית הבקשה של "{rejectTarget.business_name}"</h2>
+            <label htmlFor="rejection-reason" style={styles.label}>סיבת הדחייה</label>
+            <textarea
+              id="rejection-reason"
+              className="ad-focus"
+              rows={4}
+              autoFocus
+              value={rejectionReason}
+              onChange={(e) => setRejectionReason(e.target.value)}
+              placeholder="לדוגמה: חסרים פרטי יצירת קשר"
+              style={{ ...styles.input, fontFamily: 'inherit', resize: 'vertical' }}
+              disabled={isBusy}
+            />
+            {modalError && <div style={s.messageError} role="alert">{modalError}</div>}
+            <div style={s.actionsRow}>
+              <button type="submit" className="ad-focus" style={{ ...s.rejectBtn, flex: 1 }} disabled={isBusy}>
+                {isBusy ? 'שולח...' : 'אישור דחייה'}
+              </button>
+              <button
+                type="button"
+                className="ad-focus"
+                style={{ ...s.secondaryBtn, flex: 1 }}
+                onClick={() => setRejectTarget(null)}
+                disabled={isBusy}
+              >
+                ביטול
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
   );
 }
 
-const localStyles = {
-  topBar: {
+// אותה שפה עיצובית כמו CoupleDashboard ו-SupplierDashboard
+const messageBase = {
+  border: '1px solid',
+  borderRadius: '10px',
+  padding: '10px 14px',
+  marginBottom: '16px',
+  textAlign: 'center',
+  fontSize: '14px',
+  fontWeight: '600',
+};
+
+const tagBase = {
+  fontSize: '13px',
+  fontWeight: '600',
+  padding: '4px 10px',
+  borderRadius: '999px',
+  border: '1px solid',
+  whiteSpace: 'nowrap',
+};
+
+const s = {
+  pageWrapper: {
+    minHeight: '100vh',
+    background: 'linear-gradient(135deg, #f6f4fc 0%, #eae4f7 100%)',
+    fontFamily: "'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+    direction: 'rtl',
+    color: '#2c2247',
+    overflowX: 'hidden',
+  },
+  navbar: {
+    backgroundColor: '#ffffff',
+    borderBottom: '1px solid #e2daf5',
+    padding: '12px 20px',
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: '12px',
     flexWrap: 'wrap',
+    gap: '12px',
+    boxShadow: '0 4px 16px rgba(119, 91, 190, 0.06)',
   },
-  emptyBox: {
+  navRight: { display: 'flex', alignItems: 'center', gap: '12px' },
+  roleTag: { fontSize: '14px', color: '#6b647d', fontWeight: '600' },
+  navLinks: { display: 'flex', alignItems: 'center', gap: '12px' },
+  navItem: { fontSize: '14px', fontWeight: '600', color: '#6b647d', padding: '6px 10px', borderRadius: '8px' },
+  navItemActive: { backgroundColor: '#f3effb', color: '#775BBE' },
+  navLeft: { display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', minWidth: 0 },
+  userEmailText: { fontSize: '14px', color: '#6b647d', overflowWrap: 'anywhere' },
+  secondaryBtn: {
+    minHeight: '44px',
+    padding: '8px 16px',
+    backgroundColor: '#f3effb',
+    color: '#5f469e',
+    border: '1px solid #d5cbed',
+    borderRadius: '8px',
+    fontSize: '14px',
+    fontWeight: '600',
+    cursor: 'pointer',
+  },
+  // הכפתור הראשי מהסגנונות המשותפים ב-App.js
+  primaryBtn: (styles) => ({ ...styles.button, marginTop: 0, minHeight: '44px', padding: '8px 20px' }),
+  rejectBtn: {
+    minHeight: '44px',
+    padding: '8px 20px',
+    backgroundColor: '#fef2f2',
+    color: '#b91c1c',
+    border: '1px solid #fecaca',
+    borderRadius: '10px',
+    fontSize: '16px',
+    fontWeight: '600',
+    cursor: 'pointer',
+  },
+  mainContent: {
+    maxWidth: '1060px',
+    margin: '0 auto',
+    padding: '24px 16px 48px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '24px',
+    boxSizing: 'border-box',
+  },
+  heroCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: '20px',
+    border: '1px solid #e2daf5',
+    padding: '24px',
+    boxShadow: '0 10px 30px rgba(119, 91, 190, 0.1)',
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: '16px',
+  },
+  heroTitle: { margin: 0, fontSize: '28px', fontWeight: '700', color: '#2c2247' },
+  heroSubtitle: { margin: '8px 0 0', fontSize: '15px', color: '#6b647d', lineHeight: '1.6' },
+  statsGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
+    gap: '18px',
+  },
+  statCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: '18px',
+    border: '1px solid #e2daf5',
+    padding: '20px 22px',
+    boxShadow: '0 6px 20px rgba(119, 91, 190, 0.07)',
+  },
+  statTop: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' },
+  statIcon: { fontSize: '22px', backgroundColor: '#f3effb', padding: '8px 10px', borderRadius: '12px' },
+  statValue: { fontSize: '36px', fontWeight: '800', color: '#775BBE', marginTop: '10px', lineHeight: '1.2' },
+  statLabel: { fontSize: '14px', fontWeight: '600', color: '#6b647d' },
+  sectionCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: '20px',
+    border: '1px solid #e2daf5',
+    padding: '24px',
+    boxShadow: '0 8px 24px rgba(119, 91, 190, 0.08)',
+  },
+  tabsRow: { display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '20px' },
+  tab: {
+    minHeight: '44px',
+    padding: '8px 18px',
+    backgroundColor: '#faf8fe',
+    color: '#5f469e',
+    border: '1px solid #d5cbed',
+    borderRadius: '999px',
+    fontSize: '15px',
+    fontWeight: '600',
+    cursor: 'pointer',
+  },
+  tabActive: { backgroundColor: '#775BBE', border: '1px solid #775BBE', color: '#ffffff' },
+  suppliersGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 290px), 1fr))',
+    gap: '16px',
+  },
+  supplierCard: {
+    backgroundColor: '#faf8fe',
+    border: '1px solid #e2daf5',
+    borderRadius: '16px',
+    padding: '18px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px',
+  },
+  supplierTop: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' },
+  supplierName: { margin: 0, fontSize: '18px', fontWeight: '700', color: '#2c2247', overflowWrap: 'anywhere' },
+  chipsRow: { display: 'flex', flexWrap: 'wrap', gap: '6px' },
+  catChip: {
+    fontSize: '13px',
+    backgroundColor: '#ffffff',
+    border: '1px solid #d5cbed',
+    color: '#4c3882',
+    padding: '3px 10px',
+    borderRadius: '999px',
+    fontWeight: '600',
+  },
+  details: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px',
+    fontSize: '14px',
+    color: '#3f3852',
+    overflowWrap: 'anywhere',
+  },
+  supplierDesc: { margin: 0, fontSize: '14px', color: '#6b647d', lineHeight: '1.5', overflowWrap: 'anywhere' },
+  actionsRow: { display: 'flex', gap: '10px', marginTop: 'auto' },
+  warnTag: { ...tagBase, backgroundColor: '#fefce8', color: '#854d0e', borderColor: '#fde047' },
+  approvedTag: { ...tagBase, backgroundColor: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0' },
+  messageSuccess: { ...messageBase, backgroundColor: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0' },
+  messageError: { ...messageBase, backgroundColor: '#fef2f2', color: '#b91c1c', borderColor: '#fecaca' },
+  stateBox: {
     backgroundColor: '#faf8fe',
     border: '1px dashed #d5cbed',
     borderRadius: '12px',
-    padding: '24px',
+    padding: '22px',
     textAlign: 'center',
-    color: '#5f5773',
-    fontSize: '14px',
-  },
-  tableWrap: {
-    width: '100%',
-    overflowX: 'auto',
-    border: '1px solid #e2daf5',
-    borderRadius: '12px',
-  },
-  table: {
-    width: '100%',
-    borderCollapse: 'collapse',
-    textAlign: 'right',
-    fontSize: '14px',
-  },
-  th: {
-    padding: '12px 14px',
-    backgroundColor: '#f6f4fc',
-    color: '#4c3882',
-    fontWeight: '700',
-    borderBottom: '1px solid #e2daf5',
-    whiteSpace: 'nowrap',
-  },
-  td: {
-    padding: '12px 14px',
-    color: '#2c2247',
-    borderBottom: '1px solid #efeaf9',
-    verticalAlign: 'middle',
-  },
-  statusPill: {
-    display: 'inline-block',
-    padding: '4px 10px',
-    borderRadius: '999px',
-    backgroundColor: '#fffbeb',
-    color: '#92400e',
-    border: '1px solid #fde68a',
-    fontSize: '12px',
+    color: '#5f469e',
+    fontSize: '15px',
     fontWeight: '600',
   },
-  actionsWrap: {
+  errorCard: {
+    backgroundColor: '#fef2f2',
+    border: '1px solid #fecaca',
+    borderRadius: '16px',
+    padding: '20px',
     display: 'flex',
-    gap: '8px',
+    flexDirection: 'column',
     alignItems: 'center',
-    flexWrap: 'nowrap',
+    gap: '12px',
   },
-  approveBtn: {
-    padding: '6px 12px',
-    borderRadius: '8px',
-    border: '1px solid #86efac',
-    backgroundColor: '#16a34a',
-    color: '#ffffff',
-    fontSize: '13px',
-    fontWeight: '600',
-    whiteSpace: 'nowrap',
-  },
-  rejectBtn: {
-    padding: '6px 12px',
-    borderRadius: '8px',
-    border: '1px solid #fca5a5',
-    backgroundColor: '#dc2626',
-    color: '#ffffff',
-    fontSize: '13px',
-    fontWeight: '600',
-    whiteSpace: 'nowrap',
-  },
+  errorText: { margin: 0, color: '#b91c1c', fontSize: '15px', fontWeight: '600' },
   modalBackdrop: {
     position: 'fixed',
     inset: 0,
@@ -471,64 +557,16 @@ const localStyles = {
   modalCard: {
     width: '100%',
     maxWidth: '460px',
+    boxSizing: 'border-box',
     backgroundColor: '#ffffff',
-    borderRadius: '16px',
+    borderRadius: '20px',
     padding: '24px',
     boxShadow: '0 20px 45px rgba(24, 16, 48, 0.25)',
-    textAlign: 'right',
-  },
-  modalTitle: {
-    margin: '0 0 6px',
-    fontSize: '20px',
-    color: '#2c2247',
-  },
-  modalSubtitle: {
-    margin: '0 0 14px',
-    fontSize: '14px',
-    color: '#5f5773',
-  },
-  modalLabel: {
-    display: 'block',
-    marginBottom: '8px',
-    fontSize: '14px',
-    fontWeight: '600',
-    color: '#4c3882',
-  },
-  textarea: {
-    width: '100%',
-    boxSizing: 'border-box',
-    padding: '10px 12px',
-    borderRadius: '10px',
-    border: '1px solid #d5cbed',
-    fontSize: '14px',
-    fontFamily: 'inherit',
-    resize: 'vertical',
-  },
-  modalError: {
-    marginTop: '8px',
-    padding: '8px 12px',
-    borderRadius: '8px',
-    backgroundColor: '#fef2f2',
-    color: '#b91c1c',
-    border: '1px solid #fecaca',
-    fontSize: '13px',
-  },
-  modalActions: {
-    marginTop: '16px',
     display: 'flex',
-    justifyContent: 'flex-end',
-    gap: '10px',
+    flexDirection: 'column',
+    gap: '12px',
   },
-  cancelBtn: {
-    padding: '8px 14px',
-    borderRadius: '8px',
-    border: '1px solid #d5cbed',
-    backgroundColor: '#f6f4fc',
-    color: '#4c3882',
-    fontSize: '13px',
-    fontWeight: '600',
-    cursor: 'pointer',
-  },
+  modalTitle: { margin: 0, fontSize: '20px', fontWeight: '700', color: '#2c2247', overflowWrap: 'anywhere' },
 };
 
 export default AdminSuppliersPage;
